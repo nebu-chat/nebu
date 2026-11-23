@@ -15,9 +15,11 @@ defmodule Nebu.Media.Storage do
   from `config/runtime.exs` is not consulted for them. A target that cannot be
   used (blank or invalid endpoint, missing / unreadable credentials, saved settings
   that cannot be read) fails the call with an error atom of
-  `StorageConfig.request_target/0` before any request is sent. A saved endpoint is
-  only ever used with the credentials saved with it (or, for the environment's own
-  endpoint, with the environment's). Errors are a closed set that carries no text of
+  `StorageConfig.request_target/0` before any request is sent. The credentials are the
+  secrets `media.storage.access_key_id` / `media.storage.secret_access_key` of
+  `Nebu.Secrets` and stay bound to their target: a saved endpoint is only ever used with
+  credentials set for it (or, for the environment's own endpoint, with the environment's).
+  Errors are a closed set that carries no text of
   the storage server: an atom, or `{:error, {:http_error, status}}`.
 
   GCM requires the whole blob to authenticate, so download decrypts in memory —
@@ -147,7 +149,15 @@ defmodule Nebu.Media.Storage do
 
   defp problem(:storage_endpoint_blank), do: "the storage endpoint (admin media settings / NEBU_MEDIA_STORAGE_ENDPOINT) is blank"
   defp problem(:storage_endpoint_invalid), do: "the storage endpoint (admin media settings / NEBU_MEDIA_STORAGE_ENDPOINT) is invalid"
-  defp problem(:storage_credentials_missing), do: "the storage credentials saved for the endpoint are missing or cannot be decrypted"
-  defp problem(:storage_credentials_unreadable), do: "the storage credentials cannot be read (NEBU_MEDIA_STORAGE_*_FILE or the at-rest key)"
+
+  defp problem(:storage_credentials_missing),
+    do:
+      "the storage credentials (secrets media.storage.access_key_id / media.storage.secret_access_key) are not set for the " <>
+        "current target: provide them as SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID[_FILE] and " <>
+        "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY[_FILE] or set them on /admin/secrets"
+
+  defp problem(:storage_credentials_unreadable),
+    do: "the storage credentials (secrets media.storage.access_key_id / media.storage.secret_access_key) cannot be read"
+
   defp problem(:storage_config_unavailable), do: "the saved storage settings cannot be read"
 end

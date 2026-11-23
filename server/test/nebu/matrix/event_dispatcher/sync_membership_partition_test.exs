@@ -504,7 +504,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncMembershipPartitionTest do
   # ─── setup ───────────────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+    Nebu.Test.Ets.delete_if_present(@ets)
     :ets.new(@ets, [:named_table, :public, :set])
 
     snapshot =
@@ -528,7 +528,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncMembershipPartitionTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined, do: :ets.delete_all_objects(:NebuTxnDedup)
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       for {app, key, previous} <- snapshot do
@@ -538,7 +538,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncMembershipPartitionTest do
         end
       end
 
-      if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+      Nebu.Test.Ets.delete_if_present(@ets)
     end)
 
     n = System.unique_integer([:positive])

@@ -122,7 +122,7 @@ defmodule Nebu.Matrix.SpaceEditAuditTest do
 
   setup do
     for tab <- [:space_edit_audit_reg, :space_edit_audit_db] do
-      if :ets.info(tab) != :undefined, do: :ets.delete(tab)
+      Nebu.Test.Ets.delete_if_present(tab)
       :ets.new(tab, [:named_table, :public, :set])
     end
 
@@ -154,7 +154,7 @@ defmodule Nebu.Matrix.SpaceEditAuditTest do
       end
 
       for k <- [:audit_writer, :__space_edit_audit_pid__, :__space_edit_audit_result__], do: Application.delete_env(:compliance, k)
-      for tab <- [:space_edit_audit_reg, :space_edit_audit_db], do: if(:ets.info(tab) != :undefined, do: :ets.delete(tab))
+      for tab <- [:space_edit_audit_reg, :space_edit_audit_db], do: Nebu.Test.Ets.delete_if_present(tab)
     end)
 
     register_room(@space, [@admin, "@bob:test.local"], pl_with(%{@admin => 100}))

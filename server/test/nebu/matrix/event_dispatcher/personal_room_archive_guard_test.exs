@@ -37,7 +37,7 @@ defmodule Nebu.Matrix.EventDispatcher.PersonalRoomArchiveGuardTest do
   end
 
   setup do
-    if :ets.info(:archive_guard_test) != :undefined, do: :ets.delete(:archive_guard_test)
+    Nebu.Test.Ets.delete_if_present(:archive_guard_test)
     :ets.new(:archive_guard_test, [:named_table, :public, :set])
 
     Application.put_env(:event_dispatcher, :admin_db_module, FakeAdminDB)
@@ -51,7 +51,7 @@ defmodule Nebu.Matrix.EventDispatcher.PersonalRoomArchiveGuardTest do
     on_exit(fn ->
       Application.delete_env(:event_dispatcher, :admin_db_module)
       Application.delete_env(:compliance, :audit_writer)
-      if :ets.info(:archive_guard_test) != :undefined, do: :ets.delete(:archive_guard_test)
+      Nebu.Test.Ets.delete_if_present(:archive_guard_test)
     end)
 
     :ok

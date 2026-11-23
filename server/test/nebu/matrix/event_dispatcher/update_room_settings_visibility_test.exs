@@ -65,9 +65,7 @@ defmodule Nebu.Matrix.EventDispatcher.UpdateRoomSettingsVisibilityTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:event_dispatcher, :admin_db_module)
@@ -75,9 +73,7 @@ defmodule Nebu.Matrix.EventDispatcher.UpdateRoomSettingsVisibilityTest do
       Application.delete_env(:compliance, :audit_writer)
       Application.delete_env(:compliance, :__audit_test_pid__)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

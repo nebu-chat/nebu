@@ -168,9 +168,11 @@ defmodule Nebu.OAuth.OAuthTokenCodeGrantTest do
       assert sess_exp >= now + ttl - 60 and sess_exp <= now + ttl + 5, "T3: session_expires_at = now + session TTL"
       assert DateTime.compare(row["expires_at"], row["session_expires_at"]) != :gt, "expires_at <= session_expires_at"
 
-      assert row["oidc_refresh_token"] == code["idp_rt_enc"], "T5: the code row's ciphertext is stored verbatim"
+      # oauth-modules-aad-binding: the code row's ciphertext (pending AAD) is re-sealed under the session AAD
+      assert row["oidc_refresh_token"] != code["idp_rt_enc"], "T5: the session row never holds the pending-bound ciphertext"
       assert row["oidc_refresh_token"] != grant.idp_rt
-      assert {:ok, grant.idp_rt} == Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"])
+      assert {:ok, grant.idp_rt} == Nebu.Web.SecretBox.decrypt(code["idp_rt_enc"], aad: T.pending_rt_aad(code))
+      assert {:ok, grant.idp_rt} == Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: T.session_rt_aad(row))
       assert row["auth_time"] == code["auth_time_s"], "auth_time (BIGINT seconds) from the code row (Trap 18)"
 
       for {col, v} <- row, is_binary(v) do
@@ -510,8 +512,26 @@ defmodule Nebu.OAuth.OAuthTokenCodeGrantTest do
       assert_code_used(g.code)
     end
 
-    test "a non-openid code needs no SecretBox at issuance (the IdP RT ciphertext is copied, not decrypted) => 200", %{cid: cid} do
+    test "AC3: with an IdP refresh token present, issuance without the SecretBox key fails closed (503, no session, no token in the body)", %{cid: cid} do
       g = fresh_code(cid)
+      secret = Application.get_env(:nebu_http, :admin_secret_at_rest)
+      Application.delete_env(:nebu_http, :admin_secret_at_rest)
+
+      conn =
+        try do
+          T.redeem(g)
+        after
+          Application.put_env(:nebu_http, :admin_secret_at_rest, secret)
+        end
+
+      T.assert_token_5xx(conn)
+      refute (conn.resp_body || "") =~ g.idp_rt
+      assert_no_session(g.user_id, g.device_id)
+    end
+
+    test "a code WITHOUT an IdP refresh token (mode off) still issues without the SecretBox key => 200", %{cid: cid} do
+      T.enable_oauth(T.issuer(), %{idp_revalidation: "off"})
+      g = fresh_code(cid, idp_rt: nil)
       secret = Application.get_env(:nebu_http, :admin_secret_at_rest)
       Application.delete_env(:nebu_http, :admin_secret_at_rest)
 

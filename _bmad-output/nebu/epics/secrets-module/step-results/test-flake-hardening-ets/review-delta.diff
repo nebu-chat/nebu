@@ -1,0 +1,426 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 9d9692c9..a23dac87 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-20
++# [test-flake-hardening-ets] 2026-11-20T09:10Z code-review → 5 MINOR → cycle 1
+ # [test-flake-hardening-ets] 2026-11-20T09:07Z ci-gate -> pin+helper 8/8, 65 touched files 1114/1115 (1 = pre-existing alone-failure), full run 14496/14500: 2 pre-existing + AdminSecretAadTest AC3 + PersonalRoomTest AC2 (untouched modules, pass alone 17/17)
+ # [test-flake-hardening-ets] 2026-11-20T08:50Z dev-story -> done: Nebu.Test.Ets helper, 150 check-then-delete forms in 65 files replaced; gate A 1114/1115 (the 1 = AdminCreateRoomTest AC3 fails alone also on HEAD, order-dependent server_name)
+ # [test-flake-hardening-ets] 2026-11-20T08:46Z atdd -> 8 tests, 5 red verified in container (helper missing, pin finds the pattern); test-review skipped (bug run, no lint)
+@@ -217,12 +218,12 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "test-flake-hardening-ets"
+-current_step: "code-review"
++current_step: "dev-story"
+ completed:
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-20T09:07Z"
++last_updated: "2026-11-20T09:10Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/audit.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/audit.md
+index 8ccd9a29..50ed85c3 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/audit.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/audit.md
+@@ -1,9 +1,11 @@
+ # Audit: test-flake-hardening-ets
+ 
+ ## Summary
+-- New shared helper: `Nebu.Test.Ets.delete_if_present/1` in `server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs`
+-  (`:ets.delete/1` in `rescue ArgumentError -> :ok`, always returns `:ok`; no sleep, no retry). The file name ends with
+-  `oauth_test_support.exs` on purpose: `mix.exs` already ignores that suffix in `test_ignore_filters`, so no mix.exs change.
++- New shared helper: `Nebu.Test.Ets.delete_if_present/1` in `server/test/nebu/test_hygiene/ets_test_support.exs`
++  (`:ets.delete/1` in `rescue ArgumentError`, returns `:ok`; no sleep, no retry; guard `is_atom or is_reference`; the rescue re-raises when the table
++  still exists and belongs to another LIVE process, i.e. a protected/private table the caller cannot delete; absent / own / dead-owner tables are
++  tolerated). The file has its own suffix `ets_test_support.exs` in `test_ignore_filters` of `server/mix.exs` (code-review cycle 1: it first rode the
++  unrelated `oauth_test_support.exs` suffix).
+   It is `Code.require_file`d FIRST in `server/test/test_helper.exs` (before every other support file, so support files that call it compile without an
+   undefined-module warning).
+ - Existing test files changed: 65 (+ `test_helper.exs` = 66 modified, + 1 new helper file). No change in `server/lib`, no migration.
+@@ -20,10 +22,27 @@
+ - Unguarded `:ets.delete(@table)` as a direct test ACTION (not a cleanup): `oauth/oauth_dcr_rate_limit_cors_test.exs:157`,
+   `web/rate_limit_sweeper_test.exs:58`, `test_hygiene/rate_limit_isolation_helper_test.exs:182,220` (right after a presence assertion / owned by the test
+   or a long-lived owner process; the test needs the table gone and asserts on it; these are not a check-then-delete).
+-- `if :ets.whereis(t) != :undefined, do: :ets.delete_all_objects(t)` and `:ets.delete(t, key)`: arity 2 / delete_all_objects do not free the table
+-  (the pin ignores them too). `with true <- :ets.whereis(..) != :undefined, [...] <- :ets.lookup(..)` reads: not a delete.
++- `:ets.delete(t, key)` (arity 2: deletes a key, not the table) and `with true <- :ets.whereis(..) != :undefined, [...] <- :ets.lookup(..)` reads:
++  not a table delete.
+ - `rate_limit_isolation_helper_test.exs` l.50/58 (named in the brief): were whereis-guarded deletes, replaced by the helper.
+ 
++## Residual (known, not fixed here)
++- `if :ets.whereis(t) != :undefined, do: :ets.delete_all_objects(t)` (and the `:ets.info` variant) IS the same check-then-act class (TOCTOU) as the
++  pattern fixed here: `:ets.delete_all_objects/1` raises `ArgumentError` when the table of a dead owner is freed between the check and the call. That
++  it does not free the table is irrelevant (the first version of this audit said so wrongly). About 100 such sites remain, among them tables that are
++  created lazily and can therefore be owned by a test process, e.g. `:nebu_http_rate_limit_buckets` in `on_exit` (`media_upload_verb_test.exs:186`),
++  the table that test-flake-hardening-fu showed can be owned by a test process. Risk: a rare `ArgumentError` in `on_exit` of those tests. The pin
++  ignores this form. Recorded as an OPEN follow-up in `docs/stories/secrets-module/follow-ups.md` (a sibling `Nebu.Test.Ets.clear_if_present/1`).
++- Pin blind spots (listed in the moduledoc of `ets_cleanup_guard_test.exs`): `unless` / `case` / `== :undefined` shapes, nested `end` in a block,
++  `#` in sigils / charlists treated as a comment start, lines containing a heredoc delimiter. The `if check,` + `do:` on the next line shape is covered
++  since code-review cycle 1.
++
++## Observed during the full run of this story (not caused by it)
++- `AdminCreateRoomTest` AC3 fails when run alone on HEAD (order-dependent: `server_name` is `test.local` vs `localhost`; it passes in the full suite).
++  OPEN, not touched.
++- The full run showed 2 load flakes in modules this story did not touch: `AdminSecretAadTest` AC3 (the `on_mount` gate halted) and `PersonalRoomTest` AC2
++  ("`set_personal_room_id` must NOT be called"). Both pass alone (17/17). OPEN, cause not analysed.
++
+ ## Not verified here
+ No docker/mix in this environment: the orchestrator verifies in the container. Done locally: `Code.string_to_quoted` syntax check of all 67 touched
+ files (all parse), the helper executed standalone (absent -> :ok, present -> deleted + :ok).
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/code-review-findings.md
+new file mode 100644
+index 00000000..b573f59f
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/code-review-findings.md
+@@ -0,0 +1,11 @@
++# code-review — cycle 0
++MINOR | server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs:19-24 | `rescue ArgumentError -> :ok` swallows every badarg, not only "absent": verified with erl that :ets.delete on a protected table owned by another LIVE process raises badarg (cause: access), and nil/"str" args also return :ok. @doc and @spec only say "a table that does not exist is not an error". In on_exit a foreign/undeletable table is now left silently; in setup the following :ets.new still fails loudly | add `when is_atom(table) or is_reference(table)` guard; in the rescue re-raise if `:ets.info(table, :owner)` is a live pid other than self() (race-safe: a dead owner's table is the tolerated case); document what is swallowed
++MINOR | _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/audit.md:23 | "Deliberately left" rationale is wrong: `if :ets.whereis(t) != :undefined, do: :ets.delete_all_objects(t)` is the same check-then-act TOCTOU (raises ArgumentError when the dead owner's table is freed between check and call); not freeing the table is irrelevant. ~100 sites remain, incl. lazily-created :nebu_http_rate_limit_buckets in on_exit (media_upload_verb_test.exs:186), the exact table test-flake-hardening-fu showed can be owned by a test process. Not recorded as a residual in audit.md or follow-ups.md | correct the rationale; record as residual (risk: lazily owned tables) + OPEN follow-up row (e.g. a sibling `clear_if_present/1`)
++MINOR | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:255-264 | Pin false negative for `if check,` + `do: :ets.delete(t)` on the next line — the exact form that existed (session_supervisor_test.exs, hand-fixed) so recurrence is plausible; the blind spot is in audit.md only, not in the pin moduledoc nor the self-check | add a cond branch for rest `^\s*,\s*$` checking the next line; add a self-check case; list remaining blind spots (unless/case/== :undefined, nested `end`) in the moduledoc
++MINOR | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:16-17,129,200-211 | Stale RED-phase prose shipped with the GREEN fix: "it does not exist yet", "RED until Nebu.Test.Ets exists", "this file compiles before it exists"; the Module.concat/apply runtime lookup is now pointless indirection | rewrite prose in present tense; call Nebu.Test.Ets.delete_if_present/1 directly
++MINOR | server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs:1 (+ test_helper.exs:4-5) | File named `*oauth_test_support.exs` only to ride the unrelated oauth suffix in mix.exs test_ignore_filters; established convention (mix.exs:13-32) is one dedicated suffix per support file. Misleading name, silent coupling: narrowing the oauth filter makes the runner warn about the file | rename to `ets_test_support.exs` and add `&String.ends_with?(&1, "ets_test_support.exs")` to test_ignore_filters (mix.exs is not pipeline-protected lib)
++INFO | server/test (65 files) | Semantics verified mechanically: 151 hunks, in every hunk the checked table == deleted table == helper argument; only removed lines are check/delete/`end` plus the intended archive_room_test.exs:572 try/rescue and session_supervisor_test.exs:88 two-line form; no `end)`/neighbour lost; order vs :ets.new unchanged | -
++INFO | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:287-291 | strip_comment treats `?#`, `#` in sigils/charlists as comment start; blank_heredocs blanks whole lines containing `"""` — both only cause false negatives, no false positives seen | acceptable; mention in moduledoc
++INFO | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:165-193 | Dead-owner loop is not proven to hit the race window (a naive delete without rescue may pass too); RED was only the missing module | acceptable as a smoke test; do not claim it reproduces the race
++INFO | docs/stories/secrets-module/follow-ups.md:221 | SetRoomStateTest AC9 entry still OPEN with "Fix direction: try/rescue" | mark DONE (test-flake-hardening-ets) at finish
++INFO | server/test (scan) | No remaining unguarded check-then-delete outside the pin's view found (case/with/whereis forms in rate_limit_isolation_helper_test.exs:104, oidc_plug_test.exs:407, oauth_test_support.exs:2612 are create/arity-2 deletes) | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/reviewed-tree.txt
+new file mode 100644
+index 00000000..ff069163
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-ets/reviewed-tree.txt
+@@ -0,0 +1 @@
++d7bc7842388aadbc6c3b866ca6c4b66fda765d09
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index da7530a8..ff1ed8aa 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -218,4 +218,10 @@ OPEN, NOT ours, not touched:
+ - LIMITATION: `T.default_session_expires_at/0` has no safe default when the effective session TTL <= worker lookahead + margin (e.g. a test that sets the TTL to 60 s, `login_refresh_test.exs`): such a test passes an explicit `expires_at` / stores an IdP refresh token (see the `@doc`).
+ - NEW, OPEN (final full run of this bug run, seed 682537, fresh volume, `step-results/test-flake-hardening-rw/ci-integration-final.log`: 14485/14492 = 2 pre-existing + 5 new; no `M_UNKNOWN_TOKEN`, no `MatrixClientCompatTest` failure). All 5 pass alone (87/87 of the three files) and none of them touches sessions, so they are not caused by this run; cause NOT proven:
+   - 4 plan-dependent "rows read" tests that failed within 16 s (14:46:03-19) and never failed in the runs before: `HistoryVisibilityDbTest` AC10 (b) (`EXPLAIN (ANALYZE)`: "the statement read 127 rows of events in a room of four rows") and `SyncRejoinRangeScanBoundHttpTest` scenarios 1, 2/D6, 4 (`pg_stat_xact_user_tables`: 436 / 426 rows for 400 hidden events vs 32 / 23). Hypothesis: the planner statistics of `events` changed (auto-analyze after the very large insert phase of the suite) and the planner chose another plan; same family as `SyncRejoinFloorBoundDbTest` / `StatePredecessorsDbTest` AC1(h) above. Next step: either `ANALYZE events` in the setup of these tests before measuring (test-only, deterministic stats) or assert the plan shape instead of a row count.
+-  - `SetRoomStateTest` AC9 "one invalid new alt alias fails the whole request": the `on_exit` in `setup` (set_room_state_test.exs ~l.183-186) does `if :ets.info(tab) != :undefined, do: :ets.delete(tab)`, and `:ets.delete(:set_room_state_reg)` raised ArgumentError ("table identifier does not refer to an existing ETS table"): the table died between the check and the delete (its owner process exited, same on_exit-after-owner-exit family as the rate-limit helper test in test-flake-hardening-fu and MediaDownloadStallTest). Fix direction: `try/rescue ArgumentError` around the delete (an absent table is the desired end state).
++  - FIXED by test-flake-hardening-ets (the shared helper `Nebu.Test.Ets.delete_if_present/1` replaced the check-then-delete): `SetRoomStateTest` AC9 "one invalid new alt alias fails the whole request": the `on_exit` in `setup` (set_room_state_test.exs ~l.183-186) does `if :ets.info(tab) != :undefined, do: :ets.delete(tab)`, and `:ets.delete(:set_room_state_reg)` raised ArgumentError ("table identifier does not refer to an existing ETS table"): the table died between the check and the delete (its owner process exited, same on_exit-after-owner-exit family as the rate-limit helper test in test-flake-hardening-fu and MediaDownloadStallTest). Fix direction: `try/rescue ArgumentError` around the delete (an absent table is the desired end state).
++
++### Follow-ups from test-flake-hardening-ets (bug run, 2026-11-20, TEST-ONLY)
++
++- OPEN (residual, same TOCTOU class): `if :ets.whereis(t) != :undefined, do: :ets.delete_all_objects(t)` and the `:ets.info` variant (about 100 sites, e.g. `media_upload_verb_test.exs:186` for the lazily created `:nebu_http_rate_limit_buckets` in `on_exit`) raise `ArgumentError` when the table of a dead owner is freed between check and call. Suggested: a sibling `Nebu.Test.Ets.clear_if_present/1` (same rescue semantics as `delete_if_present/1`), mechanical replacement, and extend the pin in `ets_cleanup_guard_test.exs` to `delete_all_objects`. Details: `step-results/test-flake-hardening-ets/audit.md`, section "Residual".
++- OPEN: `AdminCreateRoomTest` AC3 fails when run alone on HEAD (order-dependent `server_name`: `test.local` vs `localhost`); it passes in the full suite. Fix direction: set the `server_name` it expects in its own setup.
++- OPEN (load flakes seen once in the full run of this story, modules untouched by it, both pass alone 17/17): `AdminSecretAadTest` AC3 (the `on_mount` gate halted) and `PersonalRoomTest` AC2 ("`set_personal_room_id` must NOT be called"). Cause not analysed; capture the failure output of the next occurrence.
+diff --git a/server/mix.exs b/server/mix.exs
+index 8f4b7e22..90873298 100644
+--- a/server/mix.exs
++++ b/server/mix.exs
+@@ -29,7 +29,8 @@ defmodule Nebu.MixProject do
+         &String.ends_with?(&1, "storage_pinned_target_support.exs"),
+         &String.ends_with?(&1, "storage_admin_target_support.exs"),
+         &String.ends_with?(&1, "secrets_test_support.exs"),
+-        &String.ends_with?(&1, "storage_secrets_support.exs")
++        &String.ends_with?(&1, "storage_secrets_support.exs"),
++        &String.ends_with?(&1, "ets_test_support.exs")
+       ],
+       deps: deps(),
+       releases: [
+diff --git a/server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs b/server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs
+index f209e7f0..d06fff13 100644
+--- a/server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs
++++ b/server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs
+@@ -1,6 +1,6 @@
+ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+   @moduledoc """
+-  Bugfix `test-flake-hardening-ets`, brief item 1 (RED first): a check-then-delete of an ETS table in test setup / `on_exit` is a TOCTOU.
++  Bugfix `test-flake-hardening-ets`: a check-then-delete of an ETS table in test setup / `on_exit` is a TOCTOU.
+ 
+   `if :ets.info(tab) != :undefined, do: :ets.delete(tab)` (or the `:ets.whereis/1` variant) races with the asynchronous freeing of the named
+   table of a dead owner process: `on_exit` runs in ANOTHER process after the test process has exited, `:ets.info/1` can still report the table
+@@ -10,12 +10,21 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+   Three groups of tests:
+ 
+     1. PIN: scans `server/test/**/*.{ex,exs}` and fails, listing every `file:line`, for each presence check whose consequence deletes the SAME
+-       table (single-line `if ..., do: ...` and multi-line `if ... do ... end`). Excluded: the shared helper `Nebu.Test.Ets` itself and this file.
+-       Ignored: `:ets.delete(tab, key)` (arity 2: deletes a key), `:ets.delete_all_objects/1`, comments and docs.
++       table (single-line `if ..., do: ...`, `if check,` followed by `do: ...` on the next line, and multi-line `if ... do ... end`).
++       Excluded: the shared helper `Nebu.Test.Ets` itself and this file. Ignored: `:ets.delete(tab, key)` (arity 2: deletes a key),
++       `:ets.delete_all_objects/1` (see the residual in the audit of this bug run), comments and docs.
+     2. SCANNER SELF-CHECK: the scanner is exercised on synthetic sources, so the pin cannot pass vacuously (and stays green when it is correct).
+-    3. HELPER BEHAVIOUR: `Nebu.Test.Ets.delete_if_present/1` (the one shared helper; it does not exist yet, so it is reached through a runtime
+-       module lookup: this file compiles and the tests fail with a clear message): absent table -> `:ok`; present table -> deleted, `:ok`;
+-       table whose owner has just been killed -> never raises, over a few hundred iterations.
++    3. HELPER BEHAVIOUR: `Nebu.Test.Ets.delete_if_present/1` (the one shared helper, loaded from `test/test_helper.exs`): absent table -> `:ok`;
++       present table -> deleted, `:ok`; table whose owner has just been killed -> never raises (a smoke test over a few hundred iterations);
++       table of a LIVE foreign owner that the caller cannot delete -> still raises; a non-atom / non-reference argument -> `FunctionClauseError`.
++
++  Known blind spots of the PIN (all produce false negatives only, none a false positive):
++
++    * other presence-check shapes: `unless`, `case`, `if :ets.info(t) == :undefined, do: ..., else: :ets.delete(t)` and `== :undefined` in general;
++    * a block whose `end` is not alone on its line, or that contains a nested `end` (the block is cut at the first line that is just `end`);
++    * `strip_comment/1` treats every `#` outside a double-quoted string as the start of a comment, also `?#` and a `#` inside a sigil or a
++      charlist, so code after such a `#` on the same line is not scanned;
++    * `blank_heredocs/1` blanks every line that contains `\"\"\"`, so a check-then-delete on the same line as a heredoc delimiter is not scanned.
+   """
+   use ExUnit.Case, async: false
+   @moduletag bug: "test-flake-hardening-ets"
+@@ -88,6 +97,10 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+       ]
+ 
+       assert offenders(src(multi_two_lines)) == [1]
++
++      # `do:` on the next line (the shape that existed in session_supervisor_test.exs)
++      assert offenders(src(["if :ets.whereis(:t) != :undefined,", "  do: :ets.delete(:t)"])) == [1]
++      assert offenders(src(["on_exit(fn ->", "  if :ets.info(@tab) != :undefined,", "    do: :ets.delete(@tab)", "end)"])) == [2]
+     end
+ 
+     @tag ac: "test-flake-hardening-ets-scanner-ignores-safe-forms"
+@@ -107,6 +120,9 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+         ["if :ets.info(:t) != :undefined do", "  :ets.delete(:t, :k)", "end"],
+         ["if :ets.info(:t) != :undefined do", "  :ets.delete(:other)", "end"],
+         ["if :ets.info(:t) != :undefined do", "  :ets.delete_all_objects(:t)", "end"],
++        # `do:` on the next line, but another table / a key delete
++        ["if :ets.whereis(:t) != :undefined,", "  do: :ets.delete(:other)"],
++        ["if :ets.whereis(:t) != :undefined,", "  do: :ets.delete(:t, :k)"],
+         # the guarded replacement
+         ["Nebu.Test.Ets.delete_if_present(:t)"],
+         # unrelated reads
+@@ -126,7 +142,7 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+   end
+ 
+   # ---------------------------------------------------------------------------------------------------------------------------
+-  # 3. HELPER BEHAVIOUR (RED until Nebu.Test.Ets exists)
++  # 3. HELPER BEHAVIOUR
+   # ---------------------------------------------------------------------------------------------------------------------------
+ 
+   describe "Nebu.Test.Ets.delete_if_present/1" do
+@@ -135,7 +151,7 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+       name = unique_table_name()
+       assert :ets.whereis(name) == :undefined, "precondition: the table does not exist"
+ 
+-      assert helper_delete!(name) == :ok
++      assert Nebu.Test.Ets.delete_if_present(name) == :ok
+     end
+ 
+     @tag ac: "test-flake-hardening-ets-helper-present-table"
+@@ -145,7 +161,7 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+       true = :ets.insert(name, {:k, :v})
+       assert :ets.whereis(name) != :undefined, "precondition: the table exists"
+ 
+-      assert helper_delete!(name) == :ok
++      assert Nebu.Test.Ets.delete_if_present(name) == :ok
+       assert :ets.whereis(name) == :undefined, "the helper must delete the table"
+     end
+ 
+@@ -156,14 +172,14 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+       ^target = :ets.new(target, [:named_table, :public])
+       ^neighbour = :ets.new(neighbour, [:named_table, :public])
+ 
+-      assert helper_delete!(target) == :ok
++      assert Nebu.Test.Ets.delete_if_present(target) == :ok
+ 
+       assert :ets.whereis(target) == :undefined
+       assert :ets.whereis(neighbour) != :undefined, "the helper deleted a table it was not asked to delete"
+     end
+ 
+     @tag ac: "test-flake-hardening-ets-helper-dead-owner-never-raises"
+-    test "a table whose owner has just been killed never makes the helper raise (#{@iterations} iterations)" do
++    test "smoke: a table whose owner has just been killed never makes the helper raise (#{@iterations} iterations)" do
+       parent = self()
+ 
+       for _ <- 1..@iterations do
+@@ -185,31 +201,68 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+           5_000 -> flunk("the owner process did not create its table")
+         end
+ 
+-        # No wait for the owner's DOWN: the very point is the window in which the dead owner's named table is still being freed.
++        # No wait for the owner's DOWN, so the helper runs right after the kill, when the dead owner's named table may still be being freed.
++        # This is a SMOKE test: it does not prove that the race window is hit (a naive `:ets.delete/1` without the rescue may pass as well).
+         Process.exit(owner, :kill)
+ 
+-        assert helper_delete!(name) == :ok
++        assert Nebu.Test.Ets.delete_if_present(name) == :ok
+       end
+     end
+   end
+ 
+-  # ---------------------------------------------------------------------------------------------------------------------------
+-  # helpers
+-  # ---------------------------------------------------------------------------------------------------------------------------
++  describe "Nebu.Test.Ets.delete_if_present/1 - what is not swallowed" do
++    @tag ac: "test-flake-hardening-ets-helper-live-foreign-owner-raises"
++    test "a protected table of a LIVE foreign owner is still there after the call: the ArgumentError is re-raised" do
++      parent = self()
++      name = unique_table_name()
+ 
+-  # The helper module is resolved at runtime, so this file compiles before it exists (the tests then fail with a clear message).
+-  defp helper_delete!(table) do
+-    mod = Module.concat(["Nebu", "Test", "Ets"])
+-    fun = :delete_if_present
++      owner =
++        spawn(fn ->
++          :ets.new(name, [:named_table, :protected])
++          send(parent, {:table_created, self()})
++
++          receive do
++            :stop -> :ok
++          end
++        end)
++
++      try do
++        receive do
++          {:table_created, ^owner} -> :ok
++        after
++          5_000 -> flunk("the owner process did not create its table")
++        end
+ 
+-    assert Code.ensure_loaded?(mod),
+-           "Nebu.Test.Ets is not loaded: the shared helper does not exist yet (or is not required from test/test_helper.exs for the whole suite)"
++        assert Process.alive?(owner), "precondition: the owner is alive"
++        assert :ets.info(name, :owner) == owner, "precondition: the table belongs to the foreign owner"
+ 
+-    assert function_exported?(mod, fun, 1), "Nebu.Test.Ets.delete_if_present/1 is not defined"
++        assert_raise ArgumentError, fn -> Nebu.Test.Ets.delete_if_present(name) end
++        assert :ets.whereis(name) != :undefined, "the foreign table must not have been deleted"
++      after
++        ref = Process.monitor(owner)
++        send(owner, :stop)
+ 
+-    apply(mod, fun, [table])
++        receive do
++          {:DOWN, ^ref, :process, ^owner, _} -> :ok
++        after
++          5_000 -> Process.exit(owner, :kill)
++        end
++      end
++    end
++
++    @tag ac: "test-flake-hardening-ets-helper-rejects-non-table-argument"
++    test "an argument that is neither an atom nor a reference raises FunctionClauseError" do
++      # the argument comes through a function so that the compiler does not see the literal
++      for bad <- [Enum.random(["not a table"]), Enum.random([42]), Enum.random([{:a, :b}])] do
++        assert_raise FunctionClauseError, fn -> Nebu.Test.Ets.delete_if_present(bad) end
++      end
++    end
+   end
+ 
++  # ---------------------------------------------------------------------------------------------------------------------------
++  # helpers
++  # ---------------------------------------------------------------------------------------------------------------------------
++
+   defp unique_table_name, do: :"ets_cleanup_guard_#{System.unique_integer([:positive])}"
+ 
+   defp src(lines), do: Enum.join(lines, "\n")
+@@ -258,6 +311,13 @@ defmodule Nebu.TestHygiene.EtsCleanupGuardTest do
+     cond do
+       # single line: `if cond, do: :ets.delete(tab)` / `if(cond, do: :ets.delete(tab))`
+       Regex.match?(~r/^\s*,\s*do:/, rest) -> Regex.match?(delete, rest)
++      # `if cond,` with `do: :ets.delete(tab)` on the NEXT line
++      Regex.match?(~r/^\s*\)?\s*,\s*$/, rest) ->
++        case Enum.drop_while(following, &(String.trim(&1) == "")) do
++          [next | _] -> Regex.match?(~r/^\s*do:/, next) and Regex.match?(delete, next)
++          [] -> false
++        end
++
+       # multi-line: `if cond do` ... `end`
+       Regex.match?(~r/^\s*\)?\s*do\s*$/, rest) -> following |> block_lines() |> Enum.any?(&Regex.match?(delete, &1))
+       true -> false
+diff --git a/server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs b/server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs
+deleted file mode 100644
+index dcbdeb18..00000000
+--- a/server/test/nebu/test_hygiene/ets_cleanup_oauth_test_support.exs
++++ /dev/null
+@@ -1,25 +0,0 @@
+-defmodule Nebu.Test.Ets do
+-  @moduledoc """
+-  Shared test helper (bugfix `test-flake-hardening-ets`): delete an ETS table without a check-then-delete race.
+-
+-  `if :ets.info(tab) != :undefined, do: :ets.delete(tab)` is a TOCTOU: the named table of a dead owner process is freed
+-  asynchronously, so `on_exit` (which runs in ANOTHER process after the test process exited) can see the table with
+-  `:ets.info/1` while `:ets.delete/1` already finds it gone and raises `ArgumentError`. The desired end state is "table
+-  absent"; an absent table is not an error.
+-
+-  Loaded once from `test/test_helper.exs` (the file name ends with `oauth_test_support.exs` on purpose: mix.exs already
+-  ignores that suffix in `test_ignore_filters`, so no mix.exs change is needed).
+-  """
+-
+-  @doc """
+-  Deletes the table `table` (name or reference) and returns `:ok`. A table that does not exist (never created, or being freed
+-  after its owner died) is not an error.
+-  """
+-  @spec delete_if_present(atom() | :ets.tid()) :: :ok
+-  def delete_if_present(table) do
+-    :ets.delete(table)
+-    :ok
+-  rescue
+-    ArgumentError -> :ok
+-  end
+-end
+diff --git a/server/test/nebu/test_hygiene/ets_test_support.exs b/server/test/nebu/test_hygiene/ets_test_support.exs
+new file mode 100644
+index 00000000..47de0258
+--- /dev/null
++++ b/server/test/nebu/test_hygiene/ets_test_support.exs
+@@ -0,0 +1,44 @@
++defmodule Nebu.Test.Ets do
++  @moduledoc """
++  Shared test helper (bugfix `test-flake-hardening-ets`): delete an ETS table without a check-then-delete race.
++
++  `if :ets.info(tab) != :undefined, do: :ets.delete(tab)` is a TOCTOU: the named table of a dead owner process is freed
++  asynchronously, so `on_exit` (which runs in ANOTHER process after the test process exited) can see the table with
++  `:ets.info/1` while `:ets.delete/1` already finds it gone and raises `ArgumentError`. The desired end state is "table
++  absent"; an absent table is not an error.
++
++  Loaded once from `test/test_helper.exs`. The file name ends with `ets_test_support.exs`, a suffix listed in
++  `test_ignore_filters` of `mix.exs`, so the test runner does not treat this support file as a test file.
++  """
++
++  @doc """
++  Deletes the table `table` (a name or a reference) and returns `:ok`.
++
++  What is swallowed (returns `:ok`):
++
++    * a table that does not exist: never created, already deleted, or being freed after its owner died
++      (this includes any atom that names no table, e.g. `nil`);
++    * a table that exists but is owned by the calling process or by a DEAD process (the owner is about to take it with it).
++
++  What is NOT swallowed:
++
++    * an argument that is neither an atom nor a reference: `FunctionClauseError`;
++    * a table that exists, is owned by ANOTHER LIVE process and cannot be deleted by the caller (protected or private table):
++      the `ArgumentError` of `:ets.delete/1` is re-raised, because the table is still there and the cleanup did not happen.
++  """
++  @spec delete_if_present(atom() | :ets.tid()) :: :ok
++  def delete_if_present(table) when is_atom(table) or is_reference(table) do
++    :ets.delete(table)
++    :ok
++  rescue
++    error in ArgumentError ->
++      # `:ets.info(table, :owner)` returns `:undefined` for an absent table (it does not raise), so this lookup is race-safe.
++      case :ets.info(table, :owner) do
++        owner when is_pid(owner) and owner != self() ->
++          if Process.alive?(owner), do: reraise(error, __STACKTRACE__), else: :ok
++
++        _absent_or_own_or_dead ->
++          :ok
++      end
++  end
++end
+diff --git a/server/test/test_helper.exs b/server/test/test_helper.exs
+index 256260cc..56e4b6e1 100644
+--- a/server/test/test_helper.exs
++++ b/server/test/test_helper.exs
+@@ -3,8 +3,8 @@ ExUnit.start()
+ # bugfix test-flake-hardening-ets: `Nebu.Test.Ets.delete_if_present/1`, the one shared race-free "delete this ETS table" helper (a check-then-delete
+ # of a named table is a TOCTOU against the asynchronous freeing of a dead owner's table). Loaded FIRST, before every other support file, so that support
+ # files calling it compile without an undefined-module warning (--warnings-as-errors); it depends on nothing. The file name ends with
+-# `oauth_test_support.exs` on purpose: mix.exs already ignores that suffix (`test_ignore_filters`), so no mix.exs change is needed.
+-Code.require_file("nebu/test_hygiene/ets_cleanup_oauth_test_support.exs", __DIR__)
++# `ets_test_support.exs`, a suffix listed in `test_ignore_filters` in mix.exs (support file, not a test file).
++Code.require_file("nebu/test_hygiene/ets_test_support.exs", __DIR__)
+ 
+ # media-security-admin-control/2d-download-stall-mechanism (fix-cycle 1,
+ # MINOR-1): eager-init the download-stall :atomics counter here too, so a unit

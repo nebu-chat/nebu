@@ -399,10 +399,10 @@ defmodule Nebu.Web.MatrixMutualRoomsTest do
       prev_clock = Application.get_env(:nebu_http, :rate_limit_clock_fn)
       Application.put_env(:nebu_http, :rate_limit_clock_fn, fn -> 1_000_000 end)
 
-      if :ets.whereis(@rl_table) != :undefined, do: :ets.delete_all_objects(@rl_table)
+      Nebu.Test.Ets.clear_if_present(@rl_table)
 
       on_exit(fn ->
-        if :ets.whereis(@rl_table) != :undefined, do: :ets.delete_all_objects(@rl_table)
+        Nebu.Test.Ets.clear_if_present(@rl_table)
 
         case prev_clock do
           nil -> Application.delete_env(:nebu_http, :rate_limit_clock_fn)

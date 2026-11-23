@@ -325,7 +325,7 @@ defmodule Nebu.OAuth.OAuthHygieneTest do
           :error -> Application.delete_env(:nebu_http, :oauth_config_cache_ms)
         end
 
-        if :ets.whereis(:nebu_oauth_config_cache) != :undefined, do: :ets.delete_all_objects(:nebu_oauth_config_cache)
+        Nebu.Test.Ets.clear_if_present(:nebu_oauth_config_cache)
         T.restore_rate_limits()
       end)
 

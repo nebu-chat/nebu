@@ -2,13 +2,11 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
   @moduledoc """
   Story `media-storage-uses-admin-config`, fixes B and D at the controller level
   (`POST /admin/media/settings/storage` and `.../storage/test-connection`; the model level is
-  `Nebu.Media.StorageConfigEndpointSaveTest`).
+  `Nebu.Media.StorageConfigEndpointSaveTest`), reworked by `media-storage-consumes-secrets`.
 
-    * B: a save that changes the endpoint or the Use SSL setting versus the stored / effective values without BOTH keys
-      typed in the same form re-renders the page (200) with "Enter the access key and secret key to use a different
-      endpoint", writes nothing, makes no audit entry and keeps the fresh sign-in marker (a validation error). A save of
-      an unchanged target with blank keys works and leaves the stored credentials alone; a changed endpoint with both keys
-      works.
+    * B: the form carries no credential fields: a save that changes the endpoint or the Use SSL setting is saved WITHOUT keys
+      (no re-render, the marker is consumed) and records `target_changed_at` in the same row write; credential params of an
+      old client are ignored (never written). Saves never write a credential column.
     * D: an endpoint the operational parser rejects (path, IPv6 literal, port 0 / 65536 / not a number) is rejected by the
       save and by the Test Connection button (the request function is never called).
 
@@ -27,7 +25,6 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
   @page "/admin/media/settings"
   @save "/admin/media/settings/storage"
   @test_connection "/admin/media/settings/storage/test-connection"
-  @message "Enter the access key and secret key to use a different endpoint"
 
   @stored_endpoint "93.184.216.34:9000"
 
@@ -79,7 +76,7 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
     :ok
   end
 
-  # The persisted row: endpoint 93.184.216.34:9000 (http), credentials stored.
+  # The persisted row: endpoint 93.184.216.34:9000 (http); credentials are not part of the row (Nebu.Secrets).
   defp stored_row(extra \\ %{}) do
     Map.merge(
       %{
@@ -87,8 +84,7 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
         "bucket" => "media-bucket",
         "region" => "us-east-1",
         "use_ssl" => false,
-        "access_key_encrypted" => Nebu.Web.SecretBox.encrypt("STOREDAKID0502"),
-        "secret_key_encrypted" => Nebu.Web.SecretBox.encrypt("stored-secret-0502"),
+        "target_changed_at" => nil,
         "s3_key_prefix_template" => "{media_id}",
         "archive_bucket" => nil,
         "iam_endpoint" => nil,
@@ -98,7 +94,7 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
     )
   end
 
-  # What the form posts for the stored target (blank keys = leave the stored ones).
+  # What the form posts for the stored target (the form has no credential fields).
   defp form(overrides \\ %{}) do
     Map.merge(
       %{
@@ -106,8 +102,6 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
         "bucket" => "media-bucket",
         "region" => "us-east-1",
         "use_ssl" => "false",
-        "access_key" => "",
-        "secret_key" => "",
         "s3_key_prefix_template" => "{media_id}",
         "archive_bucket" => "",
         "iam_endpoint" => "",
@@ -137,79 +131,65 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
     refute_received {:audit_insert, _}
   end
 
-  defp saved?(conn), do: conn.status in [302, 303] or (conn.status == 200 and not (conn.resp_body =~ @message))
+  defp saved?(conn), do: conn.status in [302, 303]
 
-  describe "B - a changed endpoint or Use SSL needs both keys typed in the same save" do
-    test "another endpoint, blank keys: the page says to enter the keys, nothing is written or audited, the marker is kept" do
+  describe "B - a changed endpoint or Use SSL is saved without keys and records the target change" do
+    test "another endpoint: saved, target_changed_at is written with it, the marker is consumed" do
       conn = save(form(%{"endpoint" => "93.184.216.35:9000"}))
 
-      assert conn.status == 200
-      assert conn.resp_body =~ @message
-      assert_nothing_persisted()
-      assert marker_kept?(conn)
-    end
-
-    test "another Use SSL setting, blank keys: the same" do
-      conn = save(form(%{"use_ssl" => "true"}))
-
-      assert conn.status == 200
-      assert conn.resp_body =~ @message
-      assert_nothing_persisted()
-      assert marker_kept?(conn)
-    end
-
-    test "another endpoint with only one key typed: the same" do
-      for keys <- [%{"access_key" => "NEWAKID0502"}, %{"secret_key" => "new-secret-0502"}] do
-        conn = save(form(Map.put(keys, "endpoint", "93.184.216.35:9000")))
-        assert conn.status == 200
-        assert conn.resp_body =~ @message
-      end
-
-      assert_nothing_persisted()
-    end
-
-    test "another endpoint WITH both keys: saved, the keys are written (encrypted), the marker is consumed" do
-      conn = save(form(%{"endpoint" => "93.184.216.35:9000", "access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"}))
-
-      assert saved?(conn)
-      refute conn.resp_body =~ @message
+      assert saved?(conn), "status #{conn.status}: #{conn.resp_body}"
       assert_received {:storage_written, columns}
       assert columns["endpoint"] == "93.184.216.35:9000"
-      assert is_binary(columns["access_key_encrypted"]) and columns["access_key_encrypted"] != "NEWAKID0502"
-      assert is_binary(columns["secret_key_encrypted"]) and columns["secret_key_encrypted"] != "new-secret-0502"
+      assert %DateTime{} = columns["target_changed_at"]
+      assert_received {:audit_insert, _}
       refute marker_kept?(conn)
     end
 
-    test "unchanged endpoint and Use SSL, blank keys, changed bucket: saved, the stored credentials are left alone" do
+    test "another Use SSL setting: saved, target_changed_at is written" do
+      conn = save(form(%{"use_ssl" => "true"}))
+
+      assert saved?(conn)
+      assert_received {:storage_written, %{"use_ssl" => true, "target_changed_at" => %DateTime{}}}
+      refute marker_kept?(conn)
+    end
+
+    test "credential params of an old client are ignored: no credential column, nothing echoed" do
+      conn = save(form(%{"endpoint" => "93.184.216.35:9000", "access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"}))
+
+      assert saved?(conn)
+      assert_received {:storage_written, columns}
+      refute Map.has_key?(columns, "access_key_encrypted")
+      refute Map.has_key?(columns, "secret_key_encrypted")
+      refute conn.resp_body =~ "NEWAKID0502"
+    end
+
+    test "unchanged endpoint and Use SSL, changed bucket: saved, no target change time, no credential column" do
       conn = save(form(%{"bucket" => "renamed-bucket"}))
 
       assert saved?(conn)
       assert_received {:storage_written, columns}
       assert columns["bucket"] == "renamed-bucket"
+      refute Map.has_key?(columns, "target_changed_at")
       refute Map.has_key?(columns, "access_key_encrypted")
       refute Map.has_key?(columns, "secret_key_encrypted")
       refute marker_kept?(conn)
     end
 
-    test "fresh config (no row): an endpoint other than the environment's needs the keys as well" do
+    test "fresh config (no row): an endpoint other than the environment's is saved too (a change versus the effective value)" do
       Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
       Application.put_env(:nebu_http, :media_storage_env_reader, fn -> %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "93.184.216.36:9000"} end)
 
       conn = save(form())
 
-      assert conn.status == 200
-      assert conn.resp_body =~ @message
-      assert_nothing_persisted()
-
-      assert saved?(save(form(%{"access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"})))
-      assert_received {:storage_written, _}
+      assert saved?(conn)
+      assert_received {:storage_written, %{"target_changed_at" => %DateTime{}}}
     end
   end
 
   describe "D - endpoints the operational parser rejects" do
     for endpoint <- ["93.184.216.34:9000/", "93.184.216.34:9000/path", "[2001:db8::1]:9000", "93.184.216.34:0", "93.184.216.34:65536", "93.184.216.34:abc"] do
       test "the save rejects #{endpoint}: the page re-renders, nothing is written or audited" do
-        conn = save(form(%{"endpoint" => unquote(endpoint), "access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"}))
+        conn = save(form(%{"endpoint" => unquote(endpoint)}))
 
         assert conn.status == 200
         assert conn.resp_body =~ ~s(role="alert")
@@ -219,7 +199,7 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
       end
 
       test "Test Connection rejects #{endpoint}: an alert, the request function is never called" do
-        conn = admin_conn(@test_connection, form(%{"endpoint" => unquote(endpoint), "access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"})) |> call()
+        conn = admin_conn(@test_connection, form(%{"endpoint" => unquote(endpoint)})) |> call()
 
         assert conn.status == 200
         assert conn.resp_body =~ ~s(role="alert")
@@ -229,7 +209,7 @@ defmodule Nebu.Admin.MediaSettingsStorageSaveTest do
 
     test "valid endpoints keep working: host, host:port, uppercase host" do
       for endpoint <- ["93.184.216.40", "93.184.216.40:9000", "STORAGE.Example.TEST:9000"] do
-        conn = save(form(%{"endpoint" => endpoint, "access_key" => "NEWAKID0502", "secret_key" => "new-secret-0502"}))
+        conn = save(form(%{"endpoint" => endpoint}))
         assert saved?(conn), endpoint
         assert_received {:storage_written, %{"endpoint" => ^endpoint}}
       end

@@ -152,6 +152,9 @@ defmodule Nebu.Matrix.MembershipWriteLimitsCycle1HttpTest do
       ok = Enum.count(results, &match?({200, _}, &1))
       refused = Enum.filter(results, &match?({403, _}, &1))
 
+      # a 5xx / 429 / timeout under load is a different failure than a broken cap: name the unexpected statuses first
+      unexpected = Enum.reject(results, fn {status, _} -> status in [200, 403] end)
+      assert unexpected == [], "invitations that were neither accepted nor refused by the pair cap (load / limiter?): #{inspect(unexpected)}"
       assert ok == 3, "exactly the cap: #{inspect(results)}"
       assert length(refused) == 13
 

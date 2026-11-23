@@ -60,6 +60,7 @@ defmodule Nebu.Compliance.UserDeletionTestSupport do
     "audit_log" => "accountability: append-only, retained 7 years",
     "compliance_requests" => "requester / approver of compliance accesses: legal obligation",
     "oauth_clients" => "approved_by / rejected_by / revoked_by of the admin decisions on a client registration: admin accountability record, not data of the erased user",
+    "secret_versions" => "created_by / revoked_by of the admin put and revoke actions on a secret: admin accountability record of an append-only ledger (a trigger forbids deleting a row), not data of the erased user",
     "war_room_sessions" => "started_by of admin war-room sessions: admin accountability record",
     "admin_temporary_captures" => "started_by of admin captures: admin accountability record",
     "role_overrides" => "dormant table (no writer in server/lib); user_id / granted_by of admin role overrides",

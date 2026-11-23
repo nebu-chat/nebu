@@ -1,0 +1,21 @@
+fix(secrets-module): harden SecretBox purposes, ENV-only fingerprints and the conflict audit (secrets-followups-hardening)
+
+Four small follow-ups of the secrets-module epic, one bug run.
+
+- SecretBox.derive_keys!/1 and derive_current_key!/1 reject every purpose that
+  starts with the SecretBox info prefix (ArgumentError naming the rule only), so
+  the HKDF helpers can no longer return an encryption key.
+- ENV-only installations without NEBU_INTERNAL_SECRET work again: fetch/1,
+  status/1 and reveal/2 no longer need a keyring for an ENV value, the
+  fingerprint is simply absent (fingerprint_or_nil/1). Reading or writing a DB
+  version without a keyring stays fail-closed; fingerprint/1 stays strict.
+  Media settings report such an ENV credential as set.
+- Secrets.Boot writes the secret_env_conflict audit row once per (secret, db
+  version, env fingerprint) instead of on every boot, using the audit log as
+  durable memory (no migration; a failed lookup writes the row).
+- Comment fix: NEBU_INTERNAL_SECRET_PREVIOUS_FILE splits on comma or newline.
+
+Tests: 3 new files (28 tests, 18 red first), full integration suite 14371/14373
+(new=0 against the baseline, 2 pre-existing failures). Code review: 6 MINOR fixed
+in one cycle, then CLEAN. SEC Gate 1: CLEAN (2 LOW, tracked in follow-ups.md).
+ADR-033 section 7 and CHANGELOG updated.

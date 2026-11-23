@@ -1,0 +1,503 @@
+ Image nebu_s05-server Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 883B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 5.16kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for registry.opencode.de/oci-community/images/zendis/base:1.0.0@sha256:e0c1af6b1b67973c715212fc45d69406b3c89a6f53d8aa9d4e73391796b69812
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/node:20-alpine
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/elixir:1.20.5-otp-29@sha256:23642332ffac151b68f7ba0029e93fba2ba6083c0944efc06087957e2109e21c
+#5 DONE 0.0s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 60B done
+#6 DONE 0.0s
+
+#7 [assets 1/5] FROM docker.io/library/node:20-alpine
+#7 DONE 0.0s
+
+#8 [builder 1/8] FROM docker.io/library/elixir:1.20.5-otp-29@sha256:23642332ffac151b68f7ba0029e93fba2ba6083c0944efc06087957e2109e21c
+#8 DONE 0.0s
+
+#9 [builder 2/8] WORKDIR /app
+#9 CACHED
+
+#10 [runtime 1/6] FROM registry.opencode.de/oci-community/images/zendis/base:1.0.0@sha256:e0c1af6b1b67973c715212fc45d69406b3c89a6f53d8aa9d4e73391796b69812
+#10 CACHED
+
+#11 [assets 2/5] WORKDIR /app
+#11 CACHED
+
+#12 [internal] load build context
+#12 transferring context: 29.47MB 0.3s done
+#12 DONE 0.3s
+
+#13 [runtime 2/6] RUN ["/bin/busybox", "--install", "-s", "/usr/bin"]
+#13 DONE 0.4s
+
+#14 [assets 3/5] COPY assets assets
+#14 DONE 0.1s
+
+#15 [builder 3/8] RUN mix local.hex --force && mix local.rebar --force
+#15 ...
+
+#16 [assets 4/5] COPY lib lib
+#16 DONE 0.0s
+
+#17 [assets 5/5] RUN cd assets && npm ci --no-audit --no-fund && npm run build
+#17 ...
+
+#15 [builder 3/8] RUN mix local.hex --force && mix local.rebar --force
+#15 0.861 * creating /root/.mix/archives/hex-2.7.0
+#15 1.497 * creating /root/.mix/elixir/1-20-otp-29/rebar3
+#15 DONE 1.6s
+
+#18 [builder 4/8] COPY mix.exs mix.lock ./
+#18 DONE 0.0s
+
+#17 [assets 5/5] RUN cd assets && npm ci --no-audit --no-fund && npm run build
+#17 1.134 
+#17 1.134 added 77 packages in 1s
+#17 1.135 npm notice
+#17 1.135 npm notice New major version of npm available! 10.8.2 -> 12.2.2
+#17 1.135 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+#17 1.135 npm notice To update run: npm install -g npm@12.2.2
+#17 1.135 npm notice
+#17 1.219 
+#17 1.219 > nebu-admin-assets@0.0.0 build
+#17 1.219 > tailwindcss --input=css/app.css --output=../priv/static/assets/app.css --minify
+#17 1.219 
+#17 1.443 Browserslist: caniuse-lite is outdated. Please run:
+#17 1.443   npx update-browserslist-db@latest
+#17 1.443   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#17 1.517 
+#17 1.518 Rebuilding...
+#17 ...
+
+#19 [builder 5/8] RUN mix deps.get --only prod
+#19 0.677 Resolving Hex dependencies...
+#19 0.707 Resolution completed in 0.028s
+#19 0.715 * Getting ecto_sql (Hex package)
+#19 1.179 * Getting postgrex (Hex package)
+#19 1.181 * Getting oban (Hex package)
+#19 1.183 * Getting horde (Hex package)
+#19 1.184 * Getting libcluster (Hex package)
+#19 1.185 * Getting jason (Hex package)
+#19 1.187 * Getting bandit (Hex package)
+#19 1.188 * Getting plug (Hex package)
+#19 1.190 * Getting cors_plug (Hex package)
+#19 1.191 * Getting phoenix (Hex package)
+#19 1.201 * Getting phoenix_live_view (Hex package)
+#19 1.202 * Getting phoenix_pubsub (Hex package)
+#19 1.203 * Getting phoenix_html (Hex package)
+#19 1.204 * Getting assent (Hex package)
+#19 1.205 * Getting jose (Hex package)
+#19 1.206 * Getting ex_aws (Hex package)
+#19 1.207 * Getting ex_aws_s3 (Hex package)
+#19 1.208 * Getting sweet_xml (Hex package)
+#19 1.208 * Getting hackney (Hex package)
+#19 1.211 * Getting finch (Hex package)
+#19 1.213 * Getting floki (Hex package)
+#19 1.214 * Getting mime (Hex package)
+#19 1.214 * Getting mint (Hex package)
+#19 1.215 * Getting nimble_options (Hex package)
+#19 1.216 * Getting nimble_pool (Hex package)
+#19 1.217 * Getting telemetry (Hex package)
+#19 1.217 * Getting hpax (Hex package)
+#19 1.218 * Getting certifi (Hex package)
+#19 1.219 * Getting h2 (Hex package)
+#19 1.220 * Getting idna (Hex package)
+#19 1.221 * Getting mimerl (Hex package)
+#19 1.222 * Getting parse_trans (Hex package)
+#19 1.223 * Getting quic (Hex package)
+#19 1.225 * Getting ssl_verify_fun (Hex package)
+#19 1.225 * Getting webtransport (Hex package)
+#19 1.227 * Getting phoenix_template (Hex package)
+#19 1.228 * Getting plug_crypto (Hex package)
+#19 1.228 * Getting websock_adapter (Hex package)
+#19 1.229 * Getting websock (Hex package)
+#19 1.229 * Getting thousand_island (Hex package)
+#19 1.230 * Getting delta_crdt (Hex package)
+#19 1.231 * Getting libring (Hex package)
+#19 1.232 * Getting telemetry_poller (Hex package)
+#19 1.232 * Getting merkle_map (Hex package)
+#19 1.233 * Getting db_connection (Hex package)
+#19 1.234 * Getting decimal (Hex package)
+#19 1.234 * Getting ecto (Hex package)
+#19 1.235 You have added/upgraded packages you could sponsor, run `mix hex.sponsor` to learn more
+#19 DONE 1.3s
+
+#20 [builder 6/8] COPY . .
+#20 DONE 0.1s
+
+#17 [assets 5/5] RUN cd assets && npm ci --no-audit --no-fund && npm run build
+#17 3.249 
+#17 3.249 Done in 1759ms.
+#17 DONE 3.3s
+
+#21 [builder 7/8] COPY --from=assets /app/priv/static/assets/app.css priv/static/assets/app.css
+#21 DONE 0.0s
+
+#22 [builder 8/8] RUN NEBU_E2E_SECRETS_DECLARATIONS=true MIX_ENV=prod mix release
+#22 0.493 ==> floki
+#22 0.494 Compiling 1 file (.xrl)
+#22 0.525 Compiling 2 files (.erl)
+#22 0.709 Compiling 30 files (.ex)
+#22 1.336 Generated floki app
+#22 1.347 ==> mime
+#22 1.347 Compiling 1 file (.ex)
+#22 1.394 Generated mime app
+#22 1.405 ==> libring
+#22 1.405 Compiling 5 files (.ex)
+#22 1.443 Generated libring app
+#22 1.452 ==> nimble_options
+#22 1.452 Compiling 3 files (.ex)
+#22 1.597 Generated nimble_options app
+#22 1.609 ==> plug_crypto
+#22 1.609 Compiling 5 files (.ex)
+#22 1.651 Generated plug_crypto app
+#22 1.661 ==> hpax
+#22 1.661 Compiling 4 files (.ex)
+#22 1.836 Generated hpax app
+#22 1.849 ==> mint
+#22 1.849 Compiling 1 file (.erl)
+#22 1.882 Compiling 21 files (.ex)
+#22 2.422 Generated mint app
+#22 2.633 ==> nebu
+#22 2.633 ===> Analyzing applications...
+#22 2.660 ===> Compiling mimerl
+#22 3.250 ==> jose
+#22 3.250 Compiling 113 files (.erl)
+#22 3.869 Compiling 8 files (.ex)
+#22 3.968 Generated jose app
+#22 3.981 ==> ssl_verify_fun
+#22 3.981 Compiling 7 files (.erl)
+#22 4.004 Generated ssl_verify_fun app
+#22 4.222 ==> nebu
+#22 4.222 ===> Analyzing applications...
+#22 4.257 ===> Compiling h2
+#22 4.648 ==> merkle_map
+#22 4.648 Compiling 7 files (.ex)
+#22 4.657     warning: the variable "discard_bits" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#22 4.657     │
+#22 4.657  54 │     {_, {<<_::size(discard_bits), found_leaf_direction::size(1), _::bits>>, _}} = found_leaf_node
+#22 4.657     │                    ~
+#22 4.657     │
+#22 4.657     └─ lib/merkle_map/merkle_tree_impl.ex:54:20: MerkleMap.MerkleTreeImpl.put_leaf/3
+#22 4.657 
+#22 4.658      warning: the variable "levels" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#22 4.658      │
+#22 4.658  163 │     {_, {<<_discard::size(levels), direction::size(1), _rest::bits>>, _}} = leaf
+#22 4.658      │                           ~
+#22 4.658      │
+#22 4.658      └─ lib/merkle_map/merkle_tree_impl.ex:163:27: MerkleMap.MerkleTreeImpl.do_diff_keys/3
+#22 4.658 
+#22 4.727 Generated merkle_map app
+#22 4.736 ==> decimal
+#22 4.736 Compiling 4 files (.ex)
+#22 5.126 Generated decimal app
+#22 5.137 ==> jason
+#22 5.137 Compiling 10 files (.ex)
+#22 5.699 Generated jason app
+#22 5.909 ==> nebu
+#22 5.909 ===> Analyzing applications...
+#22 6.118 ===> Compiling idna
+#22 8.946 ===> Analyzing applications...
+#22 8.968 ===> Compiling telemetry
+#22 9.117 ==> libcluster
+#22 9.117 Compiling 13 files (.ex)
+#22 9.191 Generated libcluster app
+#22 9.202 ==> thousand_island
+#22 9.202 Compiling 18 files (.ex)
+#22 9.262 Generated thousand_island app
+#22 9.274 ==> delta_crdt
+#22 9.274 Compiling 5 files (.ex)
+#22 9.282     warning: Logger.warn/1 is deprecated. Use Logger.warning/2 instead
+#22 9.282     │
+#22 9.282  81 │       Logger.warn(
+#22 9.282     │              ~
+#22 9.282     │
+#22 9.282     └─ lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+#22 9.282 
+#22 9.284     warning: Logger.warn/1 is deprecated. Use Logger.warning/2 instead
+#22 9.284     │
+#22 9.284  31 │       Logger.warn("inefficient next_dot computation")
+#22 9.284     │              ~
+#22 9.284     │
+#22 9.284     └─ lib/delta_crdt/aw_lww_map.ex:31:14: DeltaCrdt.AWLWWMap.Dots.next_dot/2
+#22 9.284 
+#22 9.368     warning: a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update:
+#22 9.368 
+#22 9.368         %DeltaCrdt.CausalCrdt.Diff{diff | continuation: truncate(continuation, state.max_sync_size)}
+#22 9.368 
+#22 9.368     but got type:
+#22 9.368 
+#22 9.368         dynamic(%{
+#22 9.368           ...,
+#22 9.368           continuation: %MerkleMap{} or %MerkleMap.MerkleTree.Diff{},
+#22 9.368           from: term(),
+#22 9.368           to: term()
+#22 9.368         })
+#22 9.368 
+#22 9.368     where "diff" was given the types:
+#22 9.368 
+#22 9.368         # type: dynamic(%{..., from: term(), to: term()})
+#22 9.368         # from: lib/delta_crdt/causal_crdt.ex:92:10
+#22 9.368         diff = reverse_diff(diff)
+#22 9.368 
+#22 9.368         # type: dynamic(%{
+#22 9.368           ...,
+#22 9.368           continuation: %MerkleMap{} or %MerkleMap.MerkleTree.Diff{},
+#22 9.368           from: term(),
+#22 9.368           to: term()
+#22 9.368         })
+#22 9.368         # from: lib/delta_crdt/causal_crdt.ex:96:20
+#22 9.368         MerkleMap.continue_partial_diff(diff.continuation, new_merkle_map, 8)
+#22 9.368 
+#22 9.368     when defining the variable "diff", you must also pattern match on "%DeltaCrdt.CausalCrdt.Diff{}"
+#22 9.368 
+#22 9.368     type warning found at:
+#22 9.368     │
+#22 9.368  98 │         %Diff{diff | continuation: truncate(continuation, state.max_sync_size)}
+#22 9.368     │         ~
+#22 9.368     │
+#22 9.368     └─ lib/delta_crdt/causal_crdt.ex:98:9: DeltaCrdt.CausalCrdt.handle_info/2
+#22 9.368 
+#22 9.368      warning: a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update:
+#22 9.368 
+#22 9.368          %DeltaCrdt.CausalCrdt.Diff{diff | from: diff.to, to: diff.from}
+#22 9.368 
+#22 9.368      but got type:
+#22 9.368 
+#22 9.368          dynamic()
+#22 9.368 
+#22 9.368      where "diff" was given the type:
+#22 9.368 
+#22 9.368          # type: dynamic()
+#22 9.368          # from: lib/delta_crdt/causal_crdt.ex:327:21
+#22 9.368          diff
+#22 9.368 
+#22 9.368      when defining the variable "diff", you must also pattern match on "%DeltaCrdt.CausalCrdt.Diff{}"
+#22 9.368 
+#22 9.368      type warning found at:
+#22 9.368      │
+#22 9.368  328 │     %Diff{diff | from: diff.to, to: diff.from}
+#22 9.368      │     ~
+#22 9.368      │
+#22 9.368      └─ lib/delta_crdt/causal_crdt.ex:328:5: DeltaCrdt.CausalCrdt.reverse_diff/1
+#22 9.368 
+#22 9.370 Generated delta_crdt app
+#22 9.572 ==> nebu
+#22 9.572 ===> Analyzing applications...
+#22 9.592 ===> Compiling telemetry_poller
+#22 9.722 ==> horde
+#22 9.722 Compiling 14 files (.ex)
+#22 9.731     warning: unused require Logger
+#22 9.731     │
+#22 9.731   2 │   require Logger
+#22 9.731     │   ~
+#22 9.731     │
+#22 9.731     └─ lib/horde/cluster.ex:2:3
+#22 9.731 
+#22 9.741     warning: unused require Logger
+#22 9.741     │
+#22 9.741   5 │   require Logger
+#22 9.741     │   ~
+#22 9.741     │
+#22 9.741     └─ lib/horde/signal_shutdown.ex:5:3
+#22 9.741 
+#22 9.870 Generated horde app
+#22 9.886 ==> db_connection
+#22 9.886 Compiling 18 files (.ex)
+#22 10.12 Generated db_connection app
+#22 10.14 ==> ecto
+#22 10.14 Compiling 56 files (.ex)
+#22 11.09 Generated ecto app
+#22 11.10 ==> phoenix_html
+#22 11.10 Compiling 6 files (.ex)
+#22 11.20 Generated phoenix_html app
+#22 11.21 ==> phoenix_template
+#22 11.21 Compiling 4 files (.ex)
+#22 11.25 Generated phoenix_template app
+#22 11.26 ==> phoenix_pubsub
+#22 11.26 Compiling 13 files (.ex)
+#22 11.38 Generated phoenix_pubsub app
+#22 11.59 ==> nebu
+#22 11.59 ===> Analyzing applications...
+#22 11.61 ===> Compiling certifi
+#22 11.78 ==> plug
+#22 11.78 Compiling 1 file (.erl)
+#22 11.84 Compiling 42 files (.ex)
+#22 12.59 Generated plug app
+#22 12.59 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#22 12.59   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#22 12.59   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#22 12.59   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#22 12.59   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#22 12.59   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#22 12.59   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#22 12.59 
+#22 12.60 ==> postgrex
+#22 12.60 Compiling 70 files (.ex)
+#22 14.44 Generated postgrex app
+#22 14.46 ==> ecto_sql
+#22 14.46 Compiling 25 files (.ex)
+#22 14.84 Generated ecto_sql app
+#22 14.86 ==> oban
+#22 14.86 Compiling 70 files (.ex)
+#22 15.19 Generated oban app
+#22 15.40 ==> nebu
+#22 15.40 ===> Analyzing applications...
+#22 15.43 ===> Compiling parse_trans
+#22 15.85 ==> nimble_pool
+#22 15.85 Compiling 2 files (.ex)
+#22 15.94 Generated nimble_pool app
+#22 15.95 ==> finch
+#22 15.95 Compiling 23 files (.ex)
+#22 16.24 Generated finch app
+#22 16.25 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#22 16.25   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#22 16.25   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#22 16.25   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#22 16.25   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#22 16.25   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#22 16.25   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#22 16.25 
+#22 16.26 ==> assent
+#22 16.26 Compiling 38 files (.ex)
+#22 16.38 Generated assent app
+#22 16.39 ==> cors_plug
+#22 16.39 Compiling 1 file (.ex)
+#22 16.41 Generated cors_plug app
+#22 16.42 ==> websock
+#22 16.42 Compiling 1 file (.ex)
+#22 16.43 Generated websock app
+#22 16.44 ==> bandit
+#22 16.44 Compiling 54 files (.ex)
+#22 16.81 Generated bandit app
+#22 16.83 ==> websock_adapter
+#22 16.83 Compiling 5 files (.ex)
+#22 16.84 Generated websock_adapter app
+#22 16.86 ==> phoenix
+#22 16.86 Compiling 75 files (.ex)
+#22 17.24 Generated phoenix app
+#22 17.26 ==> phoenix_live_view
+#22 17.26 Compiling 55 files (.ex)
+#22 17.95 Generated phoenix_live_view app
+#22 17.96 ==> sweet_xml
+#22 17.96 Compiling 2 files (.ex)
+#22 18.00      warning: the variable "size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#22 18.00      │
+#22 18.00  838 │       <<_::binary - size(size), h>> <> tail when h == ?\s or h == ?\n or h == ?\r or h == ?\t ->
+#22 18.00      │                          ~
+#22 18.00      │
+#22 18.00      └─ lib/sweet_xml.ex:838:26: SweetXml.split_last_whitespace/2
+#22 18.00 
+#22 18.06      warning: a struct for SweetXpath is expected on struct update:
+#22 18.06 
+#22 18.06          %SweetXpath{xpath | namespaces: [{to_charlist(prefix), to_charlist(uri)} | xpath.namespaces]}
+#22 18.06 
+#22 18.06      but got type:
+#22 18.06 
+#22 18.06          dynamic()
+#22 18.06 
+#22 18.06      where "xpath" was given the type:
+#22 18.06 
+#22 18.06          # type: dynamic()
+#22 18.06          # from: lib/sweet_xml.ex:245:21
+#22 18.06          xpath
+#22 18.06 
+#22 18.06      when defining the variable "xpath", you must also pattern match on "%SweetXpath{}"
+#22 18.06 
+#22 18.06      type warning found at:
+#22 18.06      │
+#22 18.06  246 │     %SweetXpath{xpath | namespaces: [{to_charlist(prefix), to_charlist(uri)}
+#22 18.06      │     ~
+#22 18.06      │
+#22 18.06      └─ lib/sweet_xml.ex:246:5: SweetXml.add_namespace/3
+#22 18.06 
+#22 18.06 Generated sweet_xml app
+#22 18.28 ==> nebu
+#22 18.28 ===> Analyzing applications...
+#22 18.71 ===> Compiling quic
+#22 21.04 ===> Analyzing applications...
+#22 21.08 ===> Compiling webtransport
+#22 21.60 ===> Analyzing applications...
+#22 21.75 ===> Compiling hackney
+#22 22.61 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#22 22.61   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#22 22.61   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#22 22.61   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#22 22.61   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#22 22.61   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#22 22.61   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#22 22.61 
+#22 22.62 ==> ex_aws
+#22 22.62 Compiling 29 files (.ex)
+#22 22.71 Generated ex_aws app
+#22 22.72 ==> ex_aws_s3
+#22 22.72 Compiling 7 files (.ex)
+#22 22.89 Generated ex_aws_s3 app
+#22 22.92 ==> nebu
+#22 22.92 Compiling 276 files (.ex)
+#22 26.22 Generated nebu app
+#22 26.28 * assembling nebu-0.1.0 on MIX_ENV=prod
+#22 26.28 * using config/runtime.exs to configure the release at runtime
+#22 26.79 
+#22 26.79 Release created at _build/prod/rel/nebu
+#22 26.79 
+#22 26.79     # To start your system
+#22 26.79     _build/prod/rel/nebu/bin/nebu start
+#22 26.79 
+#22 26.79 Once the release is running:
+#22 26.79 
+#22 26.79     # To connect to it remotely
+#22 26.79     _build/prod/rel/nebu/bin/nebu remote
+#22 26.79 
+#22 26.79     # To stop it gracefully (you may also send SIGINT/SIGTERM)
+#22 26.79     _build/prod/rel/nebu/bin/nebu stop
+#22 26.79 
+#22 26.79 To list all commands:
+#22 26.79 
+#22 26.79     _build/prod/rel/nebu/bin/nebu
+#22 26.79 
+#22 DONE 27.0s
+
+#23 [libs 1/1] RUN set -eu; mkdir -p /libs;     find /app/_build/prod/rel/nebu -type f ( -name '*.so' -o -name 'beam.smp' -o -name 'erlexec' -o -name 'erl_child_setup' -o -name 'inet_gethost' -o -name 'epmd' ) > /tmp/elfs;     : > /tmp/needed;     while read -r f; do       out="$(ldd "$f" 2>&1 || true)";       if echo "$out" | grep -q 'not found'; then echo "unresolved library for $f:"; echo "$out"; exit 1; fi;       echo "$out" | awk '/=> \//{print $3}' >> /tmp/needed;     done < /tmp/elfs;     sort -u /tmp/needed       | grep -Ev '/(libc|libm|libdl|libpthread|librt|libresolv|libutil|libnss_[a-z]+|libcrypto|libssl|ld-linux[^/]*)\.so'       | xargs -r -I{} cp -L --parents {} /libs/;     echo "copied into runtime:"; find /libs -type f
+#23 0.142 copied into runtime:
+#23 0.143 /libs/lib/aarch64-linux-gnu/libz.so.1
+#23 0.143 /libs/lib/aarch64-linux-gnu/libzstd.so.1
+#23 0.143 /libs/lib/aarch64-linux-gnu/libstdc++.so.6
+#23 0.143 /libs/lib/aarch64-linux-gnu/libgcc_s.so.1
+#23 0.143 /libs/lib/aarch64-linux-gnu/libtinfo.so.6
+#23 DONE 0.2s
+
+#24 [runtime 3/6] COPY --from=libs /libs/ /
+#24 DONE 0.0s
+
+#25 [runtime 4/6] WORKDIR /app
+#25 DONE 0.0s
+
+#26 [runtime 5/6] COPY --from=builder --chown=53111:53111 /app/_build/prod/rel/nebu ./
+#26 DONE 0.3s
+
+#27 [runtime 6/6] COPY --chown=53111:53111 --chmod=0555 healthcheck.sh /app/healthcheck
+#27 DONE 0.0s
+
+#28 exporting to image
+#28 exporting layers
+#28 exporting layers 0.2s done
+#28 writing image sha256:fac62ed96e6c29682002506072798183392c26b0a72a05fedb0bcb506897434e done
+#28 naming to docker.io/library/nebu_s05-server done
+#28 DONE 0.2s
+
+#29 resolving provenance for metadata file
+#29 DONE 0.0s
+ Image nebu_s05-server Built 

@@ -1,0 +1,5 @@
+test AC12 (Option B): enable/disable write compliance audit entries disable/1 records a disable_temporary_capture audit row (Nebu.Admin.TemporaryCaptureManagerTest)
+test AC12 (Option B): enable/disable write compliance audit entries enable/2 records an enable_temporary_capture audit row naming actor and endpoint (Nebu.Admin.TemporaryCaptureManagerTest)
+test AC8: DEBUG max-count cap 1000 DEBUG entries capped to log_retention_debug_max_count=500 leaves only the 500 most recent (Nebu.Web.LogStore.RetentionTest)
+test INFO max-count cap (new, symmetric with the existing DEBUG cap) 1000 INFO entries capped to log_retention_info_max_count=500 leaves only the 500 most recent (Nebu.Web.LogStore.RetentionTest)
+test unsigned.replaces_state (bugfix unsigned-replaces-state) generic state (m.room.topic): 2nd write sets replaces_state (AC1) (Nebu.Web.MatrixClientCompatTest)

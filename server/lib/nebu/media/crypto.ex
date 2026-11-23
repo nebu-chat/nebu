@@ -43,4 +43,37 @@ defmodule Nebu.Media.Crypto do
   end
 
   def decrypt(_blob, _key, _nonce), do: {:error, :decrypt_failed}
+
+  @doc """
+  AAD-capable variant of `encrypt/3`: `aad` (a binary) is passed verbatim to AES-256-GCM as
+  additional authenticated data. With `aad == <<>>` the output is byte-identical to `encrypt/3`.
+  """
+  @spec encrypt(binary(), binary(), binary(), binary()) :: binary()
+  def encrypt(plaintext, key, nonce, aad)
+      when byte_size(key) == 32 and byte_size(nonce) == 12 and is_binary(aad) do
+    {ciphertext, tag} =
+      :crypto.crypto_one_time_aead(:aes_256_gcm, key, nonce, plaintext, aad, true)
+
+    ciphertext <> tag
+  end
+
+  @doc """
+  AAD-capable variant of `decrypt/3`. Returns `{:ok, plaintext}` or
+  `{:error, :decrypt_failed}` on auth-tag mismatch (including a different `aad`).
+  """
+  @spec decrypt(binary(), binary(), binary(), binary()) ::
+          {:ok, binary()} | {:error, :decrypt_failed}
+  def decrypt(blob, key, nonce, aad)
+      when is_binary(blob) and byte_size(blob) >= @tag_size and
+             byte_size(key) == 32 and byte_size(nonce) == 12 and is_binary(aad) do
+    ct_size = byte_size(blob) - @tag_size
+    <<ciphertext::binary-size(^ct_size), tag::binary-size(@tag_size)>> = blob
+
+    case :crypto.crypto_one_time_aead(:aes_256_gcm, key, nonce, ciphertext, aad, tag, false) do
+      plaintext when is_binary(plaintext) -> {:ok, plaintext}
+      _ -> {:error, :decrypt_failed}
+    end
+  end
+
+  def decrypt(_blob, _key, _nonce, _aad), do: {:error, :decrypt_failed}
 end

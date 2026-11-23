@@ -1,0 +1,16 @@
+EXIT=2 tests=14320 failures=3 skipped=9 time=836.6s log=_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/ci-final.log
+VS_BASELINE: new=1 fixed=0 same(pre-existing)=2 (baseline: 2 failures of 14257 tests) — only NEW failures are listed below
+FAIL 1) test the floor reads at most 64 rows with stale statistics (and at most the room with fresh ones: known residual), in both plan modes and three planner regimes (Nebu.Matrix.Room.SyncRejoinFloorBoundDbTest) test/nebu/matrix/room/sync_rejoin_floor_bound_db_test.exs:120
+    stale statistics, force_custom_plan, default: the floor read 500 rows of events (the window has 7 events; a read of the whole 500-row room would be 500)
+    code: for {stats, label, {floor, rows}} <- measurements do
+    stacktrace:
+    test/nebu/matrix/room/sync_rejoin_floor_bound_db_test.exs:160: anonymous fn/2 in Nebu.Matrix.Room.SyncRejoinFloorBoundDbTest."test the floor reads at most 64 rows with stale statistics (and at most th
+    (elixir 1.19.6) lib/enum.ex:2520: Enum."-reduce/3-lists^foldl/2-0-"/3
+    test/nebu/matrix/room/sync_rejoin_floor_bound_db_test.exs:154: (test)
+    .....
+    08:55:53.350 [warning] bootstrap claim selection refused: bootstrap already completed
+    ..
+    08:55:53.351 [warning] bootstrap claim selection refused: no claim path submitted (path is mandatory on bootstrap completion)
+    ....
+    08:55:53.354 [warning] bootstrap claim selection refused: claim path/value pair not in verified token
+done

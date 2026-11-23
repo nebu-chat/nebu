@@ -13,11 +13,14 @@ defmodule Nebu.Media.MediaStorageRouterErrorsTest do
   use ExUnit.Case, async: false
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.StorageAdminTargetSupport, as: T
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   setup do
     T.isolate!()
+    SS.db_credentials!("ROUTEAKIDCANARY0007", "route-secret-canary-0007")
     T.install_env(%{})
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
@@ -31,9 +34,7 @@ defmodule Nebu.Media.MediaStorageRouterErrorsTest do
       use_ssl: false,
       region: "route-region-7",
       bucket: "route-bucket",
-      archive_bucket: "route-archive-bucket",
-      access_key: "ROUTEAKIDCANARY0007",
-      secret_key: "route-secret-canary-0007"
+      archive_bucket: "route-archive-bucket"
     })
   end
 

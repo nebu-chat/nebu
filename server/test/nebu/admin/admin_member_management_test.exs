@@ -139,9 +139,7 @@ defmodule Nebu.Admin.AdminMemberManagementTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(:admin_member_mgmt_test_db) != :undefined do
-      :ets.delete(:admin_member_mgmt_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:admin_member_mgmt_test_db)
 
     :ets.new(:admin_member_mgmt_test_db, [:named_table, :public, :set])
 
@@ -162,9 +160,7 @@ defmodule Nebu.Admin.AdminMemberManagementTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -176,13 +172,9 @@ defmodule Nebu.Admin.AdminMemberManagementTest do
       Application.delete_env(:compliance, :audit_writer)
       Application.delete_env(:compliance, :__audit_test_pid__)
 
-      if :ets.info(:admin_member_mgmt_test_db) != :undefined do
-        :ets.delete(:admin_member_mgmt_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:admin_member_mgmt_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

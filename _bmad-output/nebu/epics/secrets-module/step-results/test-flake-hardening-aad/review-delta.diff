@@ -1,0 +1,134 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index eed46ae1..b7a68c91 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-20
++# [test-flake-hardening-aad] 2026-11-20T10:59Z code-review → 3 MINOR → cycle 1
+ # [test-flake-hardening-aad] 2026-11-20T10:58Z ci-gate -> full run on a fresh volume 14512/14514 = only the 2 pre-existing
+ # [test-flake-hardening-aad] 2026-11-20T10:42Z dev-story -> seam :admin_bootstrap_store in the AC3 describe; gate A: AAD file 15/15 on a pristine DB and 3x with the row removed (was 13/14); writer of the leaked row measured: first run on a pristine DB leaves 10 server_config rows
+ # [test-flake-hardening-aad] 2026-11-20T10:31Z root cause PROVEN (AC3 needs a leaked server_config.bootstrap_completed row; fresh DB alone 13/14); atdd -> 1 red verified in container (own-sub mount halts without the row); test-review skipped (bug run)
+@@ -231,12 +232,12 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "test-flake-hardening-aad"
+-current_step: "code-review"
++current_step: "dev-story"
+ completed:
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-20T10:58Z"
++last_updated: "2026-11-20T10:59Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/audit.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/audit.md
+index c77224b5..44cbf2b8 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/audit.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/audit.md
+@@ -11,6 +11,7 @@ Not written by: the stack start (3 minutes watched, nothing), the server contain
+ `--only ac:AC3 | AC4 | AC5` on such a DB writes nothing: the writer is CONDITIONAL on a pristine config (it is skipped once the oidc/scim keys exist), so it is reached by some statement of this file's run (candidate:
+ a login/callback path that completes the bootstrap through `Auth.do_complete_bootstrap/3`, auth.ex ~l.2330, or `OidcTestSupport.configure/2`); it is not pinned down further (not needed for the fix).
+ Consequence for the flake: AC3 passes only when that writer ran BEFORE it in the same run (random order) or an earlier run left the row; on a pristine DB, AC3 first = fail. Fixed here by the seam, independent of all of it.
++The test "another admin's sub halts and redirects to /admin/login" does not depend on the row: its user has `"admin" => true` with an expired session and a blob bound to another sub, so `Auth.on_mount/4` takes the `%{"admin" => true}` branch and redirects to /admin/login before `mount_admin`/`completed` is evaluated (the `/admin/bootstrap` redirect is only in the unauthenticated branch).
+ The red regression test DELETEs the row and restores the prior row in `on_exit` (it never leaves a `true` behind unless one was there).
+ The rows that the full run leaves behind come from the other files that call `Nebu.Admin.DB.upsert_server_config(%{"bootstrap_completed" => "true"})` without cleanup:
+ media_attention_badge_test:57, secrets_controller_test:49, media_health_live_test:49, compliance_admin_login_test:682, layouts_war_room_indicator_test:237,
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/code-review-findings.md
+new file mode 100644
+index 00000000..ec804268
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/code-review-findings.md
+@@ -0,0 +1,9 @@
++# code-review — cycle 0
++MINOR | docs/stories/secrets-module/follow-ups.md:233 | "No test of admin_secret_aad_test.exs writes the row (the premise of the bug brief is not confirmed by the code)" contradicts the measured audit.md section 1: the first run of this file on a pristine DB leaves bootstrap_completed=true plus 9 other rows. The dev's read-only claim survived the orchestrator's correction | replace it with the audit wording: a conditional writer reached during this file's run, not pinned to a test
++MINOR | docs/stories/secrets-module/follow-ups.md:227,231 + audit.md | the docs say only the own-sub test depended on the row. The "another admin's sub halts to /admin/login" test (aad_test:316) depended on it too: on_mount auth.ex:1878-1882 sends an invalid session to /admin/bootstrap when completed=false. The 13/14 result only means the writer ran before that test under that seed | note that both on_mount tests depended on the row and that the describe seam fixes both
++MINOR | server/test/nebu/admin/admin_secret_aad_test.exs:290 + follow-ups.md:234 | the regression test has no comment, and its name suggests it covers the SQL read. The follow-ups NOTE "passes by construction" undersells it. The test is not vacuous: with the row deleted it fails on ANY DB if the describe seam is removed or narrowed, so it pins the DB-independence of the AC3 describe. It does not test the real SQL read in bootstrap_completed?/0, and that is fine (auth_bootstrap_gate_test covers it) | keep the test. Add a 1-2 line comment saying it guards the seam, and reword the NOTE
++INFO | server/test/nebu/admin/admin_secret_aad_test.exs:245-261 | seam verified: fetch_env/put_env/delete_env restores the prior value. It is scoped to the describe and matches only {:bootstrap_completed?, []}; every other op returns :default (bootstrap_store auth.ex:2061). It cannot leak into AC4/AC5 or other modules (async: false; on_exit runs after each test) | none
++INFO | server/test/nebu/admin/admin_secret_aad_test.exs:294-307 | row restore verified for both cases: present (value TEXT, set_at BIGINT round-trip) and absent (prior = [] -> DELETE only). It holds if the test fails midway, because on_exit is registered before the DELETE. The DELETE+INSERT pair in on_exit is not one transaction; a failed INSERT would drop the row (negligible) | optional: wrap the on_exit pair in one transaction
++INFO | audit.md section 1 | the writer claim is worded accurately as conditional and unpinned. Caveat: the "--only ac:AC3|AC4|AC5 writes nothing" run was on a DB that already had the oidc/scim keys, so it does not narrow down which test writes the row (the audit says "on such a DB", so this is not over-claimed) | none
++INFO | audit.md section 2 | candidates verified: admin_token_refresh_test:482 ({:cont} -> mount_admin halts to /admin/bootstrap when completed=false, auth.ex:1937) and :623 (invalid session + completed=false -> /admin/bootstrap, auth.ex:1882). trace_map_zoom_pan_test:129/:374 mount through the router live_session. None has a seam or writes the row | none
++INFO | docs/stories/secrets-module/follow-ups.md:227 | the PersonalRoomTest AC2 entry is still OPEN; the correction of the earlier "load flake / passes alone" text and the new OPEN section are sensible | none
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.digest
+new file mode 100644
+index 00000000..c3274eba
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.md
+new file mode 100644
+index 00000000..0e13b340
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 152 added lines, 6 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/reviewed-tree.txt
+new file mode 100644
+index 00000000..ac056198
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-aad/reviewed-tree.txt
+@@ -0,0 +1 @@
++c7738a99262b8a12b8773cd0ef3ef9ff8b5e5f7e
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 5f0a04be..9fb7f1ff 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -230,5 +230,5 @@ OPEN, NOT ours, not touched:
+ 
+ - FIXED: `AdminSecretAadTest` AC3 (the own-sub `on_mount` test) depended on a leaked `server_config.bootstrap_completed = 'true'` row; fresh DB + the file alone reproduced 13/14. The earlier follow-ups text "load flake / passes alone" is wrong, the cause is the DB-state dependency (see the correction in the test-flake-hardening-ets section above). Audit: `step-results/test-flake-hardening-aad/audit.md`.
+ - OPEN (same fresh-DB flake, candidates found by reading, not run on a fresh DB, NOT fixed): `admin_token_refresh_test.exs:482` (asserts `{:cont, _}`) and `:623` (asserts `{:halt, _}` with redirect to `/admin/login`; a fresh DB halts to `/admin/bootstrap`) call `Auth.on_mount(:require_admin, ...)` with neither the `:admin_bootstrap_store` seam nor a row write; `logs_live/trace_map_zoom_pan_test.exs:129/:374` mounts `/admin/logs/trace-map` through the endpoint (router `live_session :admin` gate) the same way. Fix direction: install the seam as in `layouts_nested_nav_test.exs:182-188` / the AC3 describe of `admin_secret_aad_test.exs` (restoring the prior env value).
+-- OPEN (the leak itself): ~17 test files write `bootstrap_completed = 'true'` via `Nebu.Admin.DB.upsert_server_config/1` or `insert_config/2` and never restore the prior value (list in `audit.md` section 1: media_attention_badge, secrets_controller, media_health_live, compliance_admin_login:682, layouts_war_room_indicator, logs_live_test x4, media_live, compliance_hardening, secrets_live, admin_oidc_login:449, war_room_test, trace_map_node_controls, media_live/detail, admin_ops_test x2). The leak hides the candidates above in the full suite; fixing it would need every gate test to carry the seam. No test of `admin_secret_aad_test.exs` writes the row (the premise of the bug brief is not confirmed by the code).
+-- NOTE: with the seam installed in the whole AC3 on_mount describe, the red regression test "stays alive when no bootstrap_completed row is stored" (DELETE of the row) now passes by construction (the seam answers before the SQL); it still pins the mount contract but no longer exercises the DB read.
++- OPEN (the leak itself): ~17 test files write `bootstrap_completed = 'true'` via `Nebu.Admin.DB.upsert_server_config/1` or `insert_config/2` and never restore the prior value (list in `audit.md` section 1: media_attention_badge, secrets_controller, media_health_live, compliance_admin_login:682, layouts_war_room_indicator, logs_live_test x4, media_live, compliance_hardening, secrets_live, admin_oidc_login:449, war_room_test, trace_map_node_controls, media_live/detail, admin_ops_test x2). The leak hides the candidates above in the full suite; fixing it would need every gate test to carry the seam. Measured (`audit.md` section 1): a CONDITIONAL writer is reached during the run of `admin_secret_aad_test.exs` on a pristine DB (the first run leaves `bootstrap_completed=true` plus 9 oidc/scim/bootstrap_active rows); it is not pinned to one test.
++- NOTE: with the seam installed in the whole AC3 on_mount describe, the red regression test "stays alive when no bootstrap_completed row is stored" (DELETE of the row) is not vacuous: the seam answers before the SQL, so it pins the DB-independence of the AC3 describe (with the row deleted it fails on any DB if the seam is removed or narrowed). It no longer exercises the real SQL read of `bootstrap_completed?/0`; `auth_bootstrap_gate_test` covers that.
+diff --git a/server/test/nebu/admin/admin_secret_aad_test.exs b/server/test/nebu/admin/admin_secret_aad_test.exs
+index 1044562c..b244c3a9 100644
+--- a/server/test/nebu/admin/admin_secret_aad_test.exs
++++ b/server/test/nebu/admin/admin_secret_aad_test.exs
+@@ -287,6 +287,8 @@ defmodule Nebu.Admin.AdminSecretAadTest do
+       assert {:cont, _socket} = run_on_mount(on_mount_session("kai", blob))
+     end
+ 
++    # Guards the DB-independence of this describe: with the row deleted it fails on ANY DB if the describe seam is
++    # removed or narrowed. It does not exercise the real SQL read of bootstrap_completed?/0 (auth_bootstrap_gate_test does).
+     @tag ac: "AC3"
+     test "the own-sub mount stays alive when no bootstrap_completed row is stored" do
+       alias Nebu.OAuth.TestSupport, as: T
+@@ -295,14 +297,21 @@ defmodule Nebu.Admin.AdminSecretAadTest do
+         T.privileged_sql!("SELECT value, set_at FROM server_config WHERE key = 'bootstrap_completed'")
+ 
+       on_exit(fn ->
+-        T.privileged_sql!("DELETE FROM server_config WHERE key = 'bootstrap_completed'")
+-
+-        for [value, set_at] <- prior do
+-          T.privileged_sql!(
+-            "INSERT INTO server_config (key, value, set_at) VALUES ('bootstrap_completed', $1, $2)",
+-            [value, set_at]
+-          )
+-        end
++        # DELETE + INSERT in ONE transaction: a failed INSERT rolls the DELETE back instead of dropping the row.
++        T.with_privileged_conn(fn conn ->
++          {:ok, _} =
++            Postgrex.transaction(conn, fn tx ->
++              Postgrex.query!(tx, "DELETE FROM server_config WHERE key = 'bootstrap_completed'", [])
++
++              for [value, set_at] <- prior do
++                Postgrex.query!(
++                  tx,
++                  "INSERT INTO server_config (key, value, set_at) VALUES ('bootstrap_completed', $1, $2)",
++                  [value, set_at]
++                )
++              end
++            end)
++        end)
+       end)
+ 
+       T.privileged_sql!("DELETE FROM server_config WHERE key = 'bootstrap_completed'")

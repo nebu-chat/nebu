@@ -165,7 +165,7 @@ defmodule Nebu.OAuth.OAuthIdpCallbackTest do
       row = code_row(params["code"])
 
       refute row["idp_rt_enc"] == rt
-      assert {:ok, ^rt} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"])
+      assert {:ok, ^rt} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"], aad: T.pending_rt_aad(row))
       for {col, v} <- row, is_binary(v), do: refute(v =~ rt, "plaintext IdP RT in #{col}")
     end
 
@@ -737,7 +737,7 @@ defmodule Nebu.OAuth.OAuthIdpCallbackTest do
           %{rows: [[enc]]} =
             T.sql!("SELECT idp_code_verifier_enc FROM oauth_authz_requests WHERE state_hash = $1", [T.sha256_hex(flow.state)])
 
-          {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc)
+          {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc, aad: T.authz_verifier_aad(flow.state))
           id_token = T.sign_id_token(priv, %{"sub" => sub, "nonce" => flow.nonce})
           T.stub_idp_exchange({:ok, id_token, idp_rt})
           idp_code = "idp-auth-code-" <> T.rand()

@@ -1,0 +1,35 @@
+EXIT=2 tests=? (no ExUnit summary found) time=1073.7s log=_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/ci-cycle0.log
+VS_BASELINE: new=1 fixed=16 same(pre-existing)=2 (baseline: 18 failures of 14351 tests) — only NEW failures are listed below
+FAIL 3) test item 3: ENV-only without a root secret neither the result, the status nor the log carries the value or a fingerprint-like key material (Nebu.Secrets.EnvOnlyWithoutRootSecretTest) test/nebu/secrets/env_only_without_root_secret_test.exs:123
+    the value leaked into a redacted result / status
+    code: refute contains?(results, value), "the value leaked into a redacted result / status"
+    stacktrace:
+    test/nebu/secrets/env_only_without_root_secret_test.exs:133: (test)
+    ..........
+    15:01:44.469 [warning] create_room: failed to register the derived canonical alias for !02da9d2acab43e6f:test.local (non-fatal, postgres 23503)
+    15:01:44.470 [error] room !77dd730b2db49bc3:test.local: the power-level change was rolled back (:db_error)
+    .
+    15:01:44.471 [warning] create_room: failed to register the derived canonical alias for !a0811cd5bf3199a0:test.local (non-fatal, postgres 23503)
+    .
+    15:01:44.474 [warning] create_room: failed to register the derived canonical alias for !4eb189777346fc4d:test.local (non-fatal, postgres 23503)
+    .
+WARNINGS: 13
+  the variable "discard_bits" is accessed inside size(...) of a bitstring but it was defined outside of the matc @ └─ lib/merkle_map/merkle_tree_impl.ex:54:20: MerkleMap.MerkleTreeImpl.put_leaf/3
+  the variable "levels" is accessed inside size(...) of a bitstring but it was defined outside of the match. You @ └─ lib/merkle_map/merkle_tree_impl.ex:163:27: MerkleMap.MerkleTreeImpl.do_diff_keys/3
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+  | ...........
+  | 15:09:24.000 [error] OAuth consent: the consent store is unavailable
+  | ...
+  | 15:09:24.244 [warning] OIDC: email claim absent for @atdd-oa-227232d181:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 15:09:24.244 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-227232d181:test.local — ensure the IdP client grants the profile scope if display name is required
+  | .........
+  | 15:09:24.880 [warning] OIDC: email claim absent for @atdd-oa-fe9c8ad2dd:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 15:09:24.880 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-fe9c8ad2dd:test.local — ensure the IdP client grants the profile scope if display name is required
+  | ....
+  | Finished in 1073.7 seconds (25.6s async, 1048.1s sync)
+  | 
+  | Result: 14368/14371 passed, 9 skipped, 95 excluded
+  | Failed: 3 tests
+EXIT=2

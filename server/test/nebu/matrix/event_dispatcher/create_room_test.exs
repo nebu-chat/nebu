@@ -116,9 +116,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomTest do
     # Create the ETS table for FakeDB (public so both the test process and Room
     # GenServer processes can access it). If the table already exists from a
     # previous test run (e.g. on mix test --watch), delete it first.
-    if :ets.info(:create_room_test_db) != :undefined do
-      :ets.delete(:create_room_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:create_room_test_db)
     :ets.new(:create_room_test_db, [:named_table, :public, :set])
 
     # Inject fake DB so Room GenServers don't need PostgreSQL.
@@ -150,9 +148,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomTest do
     # :NebuTxnDedup is a named table created at Application boot (Nebu.Matrix.Room.Application).
     # It CANNOT be deleted and recreated between tests. Clear all entries before each
     # test to prevent idempotency state from leaking across test cases.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       # Remove Application overrides.
@@ -164,14 +160,10 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomTest do
       Application.delete_env(:compliance, :audit_writer)
 
       # Drop the ETS table created for this test (guard against double-delete).
-      if :ets.info(:create_room_test_db) != :undefined do
-        :ets.delete(:create_room_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:create_room_test_db)
 
       # Clear :NebuTxnDedup entries left by this test.
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

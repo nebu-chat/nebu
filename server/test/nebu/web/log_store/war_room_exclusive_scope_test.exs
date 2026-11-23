@@ -59,6 +59,15 @@ defmodule Nebu.Web.LogStore.WarRoomExclusiveScopeTest do
   setup do
     Nebu.Release.migrate()
 
+    # war_room_sessions_single_active_idx allows exactly ONE active row node-wide and every insert_session/1 below is an active row: end
+    # whatever another file (or a crashed earlier run) left active BEFORE inserting or starting the WarRoom server (same fix as
+    # log_store_test.exs and war_room_test.exs)
+    Ecto.Adapters.SQL.query!(
+      Nebu.Repo,
+      "UPDATE war_room_sessions SET ended_at = now(), ended_reason = 'manual_stop' WHERE ended_at IS NULL",
+      []
+    )
+
     pid =
       case Process.whereis(Nebu.Web.LogStore.WarRoom) do
         nil -> start_supervised!(Nebu.Web.LogStore.WarRoom)

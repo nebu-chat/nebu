@@ -1,0 +1,20 @@
+test(secrets-module): AdminSecretAadTest AC3 no longer depends on a leaked bootstrap_completed row (test-flake-hardening-aad)
+
+`Auth.on_mount/4` reads `server_config.bootstrap_completed` and `mount_admin/3` halts to /admin/bootstrap
+without it. The AC3 test "a blob bound to the admin's own sub keeps the mount alive" never set the flag,
+so it passed only when some earlier run or test had left the row `true` in the shared DB. On a pristine
+DB volume it failed deterministically (13/14 with the file alone); it looked like a load flake because
+every later run on a used DB passed. Measured: 18/18 grey runs on a used DB (6 under CPU stress), the
+same seed that failed once passed twice, the file alone on a fresh volume fails.
+
+- the AC3 describe installs the existing `:admin_bootstrap_store` seam (`{:ok, true}` for
+  `:bootstrap_completed?`, `:default` otherwise) and restores the PRIOR env value in on_exit
+- regression test: with the stored row deleted the own-sub mount stays alive; the row is restored
+  exactly (value and set_at, one transaction) or stays absent; it pins the DB-independence of the describe
+- audit.md: measured facts about the leaked row (the first run of the file on a pristine DB leaves
+  10 server_config rows, a conditional writer not pinned to one test) and the candidates for the same
+  fresh-DB flake (admin_token_refresh_test:482/:623, trace_map_zoom_pan_test:129/:374), OPEN in follow-ups.md
+
+Verified in the private stack: the file 15/15 on a pristine DB and with the row removed, row restore
+exact in both cases, full integration run on a fresh volume 14512/14514 (only the 2 pre-existing
+failures OAuthSigningKeys, OAuthIdpDelegation). Test-only: no change in server/lib.

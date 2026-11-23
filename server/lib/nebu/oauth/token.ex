@@ -315,6 +315,10 @@ defmodule Nebu.OAuth.Token do
             Logger.warning("OAuth token: the client is no longer approved, code refused", client_id: client_id)
             grant_error(conn, "authorization_code", client_id, "The authorization code is invalid or has expired.")
 
+          # story oauth-modules-aad-binding: the code row's IdP refresh token is bound to another user, device or client
+          {:error, :decrypt_failed} ->
+            grant_error(conn, "authorization_code", client_id, "The authorization code is invalid or has expired.")
+
           {:error, :unavailable} ->
             server_error(conn, 503, @retry_after_s)
         end

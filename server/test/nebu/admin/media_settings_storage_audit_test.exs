@@ -3,10 +3,9 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
   Two details of the storage settings form (story `media-storage-uses-admin-config`; setup as
   `Nebu.Admin.MediaSettingsStorageErrorsTest`):
 
-  * The audit entry of a save through the controller names only the fields that really changed. A pure key rotation (endpoint and
-    Use SSL equal the stored row, although the controller writes them next to the keys) names `access_key` and `secret_key` only; a
-    changed endpoint names the endpoint (and the keys); a Use SSL toggle names `use_ssl` (and the keys); a bucket-only change names
-    the bucket only. Names only, never values.
+  * The audit entry of a save through the controller names only the fields that really changed (names only, never values, never a
+    credential: the form has none, an old client's credential params are ignored). A save that carries the stored endpoint and Use SSL
+    again names neither; a changed endpoint names the endpoint; a Use SSL toggle names `use_ssl`; a bucket-only change names the bucket.
   * The reason shown for a rejected endpoint is computed from the TRIMMED submitted value: a private IP literal with a leading or
     trailing space gets the private-address reason, not a DNS one (Save and Test Connection).
   """
@@ -52,7 +51,7 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
     S.put_env_scoped(:nebu_http, :media_files_storage_key_count_fun, fn -> 0 end)
     S.put_env_scoped(:nebu_http, :media_storage_allow_private_endpoints, false)
 
-    {:ok, store} = Agent.start_link(fn -> S.saved_row(%{endpoint: @stored_endpoint, use_ssl: false, bucket: "stored-bucket", region: "stored-region", access_key: "STOREDAKID1601", secret_key: "stored-secret-1601"}) end)
+    {:ok, store} = Agent.start_link(fn -> S.saved_row(%{endpoint: @stored_endpoint, use_ssl: false, bucket: "stored-bucket", region: "stored-region"}) end)
     S.put_env_scoped(:nebu_http, :media_storage_config_loader, fn -> Agent.get(store, & &1) end)
 
     S.put_env_scoped(:nebu_http, :media_storage_config_writer, fn columns, _set_at ->
@@ -77,8 +76,6 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
         "bucket" => "stored-bucket",
         "region" => "stored-region",
         "use_ssl" => "false",
-        "access_key" => "",
-        "secret_key" => "",
         "s3_key_prefix_template" => "{media_id}",
         "archive_bucket" => "",
         "iam_endpoint" => "",
@@ -113,28 +110,32 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
     Enum.sort(entry.metadata.changed_fields)
   end
 
-  @keys %{"access_key" => "NEWAKID1601", "secret_key" => "new-secret-1601"}
+  describe "X - the audit entry of a save names only what really changed, never a credential" do
+    test "a save that carries the stored endpoint and Use SSL again names neither" do
+      conn = save(form(%{"region" => "other-region"}))
+      assert conn.status in [302, 303]
+      assert changed_fields() == [:region]
+    end
 
-  describe "X - the audit entry of a save names only what really changed" do
-    test "a pure key rotation: the two keys only" do
-      conn = save(form(@keys))
+    test "credential params of an old client are ignored: the audit never names them" do
+      conn = save(form(%{"access_key" => "NEWAKID1601", "secret_key" => "new-secret-1601", "region" => "other-region"}))
       assert conn.status in [302, 303]
       assert_received {:storage_written, columns}
-      assert columns["endpoint"] == @stored_endpoint, "the keys are still written next to the endpoint"
-      assert changed_fields() == [:access_key, :secret_key]
+      refute Map.has_key?(columns, "access_key_encrypted")
+      assert changed_fields() == [:region]
     end
 
-    test "a changed endpoint with the keys: endpoint and keys" do
-      assert save(form(Map.put(@keys, "endpoint", @other_endpoint))).status in [302, 303]
-      assert changed_fields() == [:access_key, :endpoint, :secret_key]
+    test "a changed endpoint: the endpoint (the target change time is a column, not a named field)" do
+      assert save(form(%{"endpoint" => @other_endpoint})).status in [302, 303]
+      assert changed_fields() == [:endpoint]
     end
 
-    test "a Use SSL toggle with the keys: use_ssl and keys" do
-      assert save(form(Map.put(@keys, "use_ssl", "true"))).status in [302, 303]
-      assert changed_fields() == [:access_key, :secret_key, :use_ssl]
+    test "a Use SSL toggle: use_ssl" do
+      assert save(form(%{"use_ssl" => "true"})).status in [302, 303]
+      assert changed_fields() == [:use_ssl]
     end
 
-    test "a bucket-only change without keys: the bucket only" do
+    test "a bucket-only change: the bucket only" do
       assert save(form(%{"bucket" => "renamed-bucket"})).status in [302, 303]
       assert changed_fields() == [:bucket]
     end
@@ -143,7 +144,7 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
   describe "Y - the rejected-endpoint reason comes from the trimmed value" do
     for {label, endpoint} <- [{"leading space", " 10.0.0.5:9000"}, {"trailing space", "10.0.0.5:9000 "}, {"both", "  10.0.0.5:9000  "}] do
       test "Save, #{label}: the private-address reason" do
-        conn = save(form(Map.merge(@keys, %{"endpoint" => unquote(endpoint)})))
+        conn = save(form(%{"endpoint" => unquote(endpoint)}))
 
         assert conn.status == 200
         {:ok, doc} = Floki.parse_document(conn.resp_body)
@@ -156,7 +157,7 @@ defmodule Nebu.Admin.MediaSettingsStorageAuditTest do
       end
 
       test "Test Connection, #{label}: the private-address reason" do
-        conn = admin_conn(@test_connection, form(Map.merge(@keys, %{"endpoint" => unquote(endpoint)}))) |> call()
+        conn = admin_conn(@test_connection, form(%{"endpoint" => unquote(endpoint)})) |> call()
 
         assert conn.status == 200
         {:ok, doc} = Floki.parse_document(conn.resp_body)

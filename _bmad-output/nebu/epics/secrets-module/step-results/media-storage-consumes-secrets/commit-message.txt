@@ -1,0 +1,26 @@
+feat(secrets-module): media storage reads its credentials from Nebu.Secrets (media-storage-consumes-secrets)
+
+First consumer of Nebu.Secrets (ADR-033 7.3). StorageConfig gets the S3 credentials from the
+secrets media.storage.access_key_id / media.storage.secret_access_key per call (Secret.expose/1 only
+at the signing/connection call; the ETS cache never holds a credential). The *_encrypted columns and
+the NEBU_MEDIA_STORAGE_ACCESS_KEY[_FILE] / _SECRET_KEY[_FILE] variables are no longer read (no
+aliases): compose, the tofu examples, runtime.exs, docs and CHANGELOG use SECRETS_VAL_MEDIA_STORAGE_*.
+
+- upsert/2 refuses credentials ({:error, :use_secrets_module}); the settings form shows the credential
+  status with a link to /admin/secrets instead of input fields; Test Connection never sends stored
+  credentials to a candidate that is not the stored target.
+- Credentials stay bound to their target (owner decision, AC9): migration 000066 adds
+  media_storage_config.target_changed_at (written with the DB clock on an endpoint/Use SSL change);
+  a DB version applies only if created_at >= target_changed_at, ENV credentials only for the
+  environment's own target. Nebu.Secrets.status/1 and list/0 carry created_at.
+- Nebu.Secrets.Migration.StorageCredentials imports legacy encrypted credentials as version 1: a
+  supervised boot task after Nebu.Repo (not Release.migrate, which starts no Repo), idempotent, under
+  an advisory lock, ENV wins, skipped once the target has changed, never aborts the boot.
+- The legacy columns are kept and marked deprecated (dropped in a follow-up release).
+
+Pipeline: atdd (tea, 126 tests + e2e feature), test-review, dev 3 cycles, ci-gate (full run 14257
+tests, only the 2 known baseline failures), ux-gate CLEAN, code-review (1 MAJOR + 6 MINOR fixed,
+1 MINOR deferred: a DB error inside the import's outer transaction rolls the whole import back,
+self-heals on the next boot), Kassandra CLEAN (3 LOW: 1 fixed, 2 documented), arc42 05/08/11.
+Playwright scenarios (e2e/features/admin/media-storage-secrets-status.feature) were not executed.
+Open points: docs/stories/secrets-module/follow-ups.md.

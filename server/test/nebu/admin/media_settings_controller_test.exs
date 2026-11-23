@@ -149,7 +149,8 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
   setup do
     Application.put_env(:nebu_http, :admin_csrf_bypass, true)
     Application.put_env(:compliance, :repo, FakeAuditRepo)
-    # a save that changes the target carries both keys (media-storage-uses-admin-config, fix B), encrypted for the write
+    # the storage credentials are secrets of Nebu.Secrets (story media-storage-consumes-secrets); a test that needs them
+    # installs them with install_stored_target_with_credentials!/0
     Application.put_env(:nebu_http, :admin_secret_at_rest, "controller-test-at-rest-secret")
 
     on_exit(fn ->
@@ -840,7 +841,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
   @storage_path "/admin/media/settings/storage"
   @test_connection_path "/admin/media/settings/storage/test-connection"
 
-  @storage_fields ~w(endpoint bucket region use_ssl access_key secret_key s3_key_prefix_template archive_bucket iam_endpoint sts_endpoint)
+  @storage_fields ~w(endpoint bucket region use_ssl s3_key_prefix_template archive_bucket iam_endpoint sts_endpoint)
 
   # M-2/M-3 fix (epic security review, 2026-07-20): endpoint is now validated
   # via Nebu.Media.SSRF.checked_target/1 on both the test-connection and
@@ -852,8 +853,6 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     "bucket" => "nebu-media-new",
     "region" => "eu-central-1",
     "use_ssl" => "true",
-    "access_key" => "",
-    "secret_key" => "",
     "s3_key_prefix_template" => "{media_id}",
     "archive_bucket" => "",
     # bugfix-add-sts-iam-endpoints-to-admin-ui (AC3): optional, but NOT the
@@ -866,8 +865,23 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
   defp storage_params(overrides \\ %{}), do: Map.merge(@baseline_storage_params, overrides)
 
-  # story admin-forms-gate-sweep D4: a test connection to an endpoint other than the stored one needs the keys typed in (the stored credentials never go there)
-  defp typed_keys(overrides \\ %{}), do: storage_params(Map.merge(%{"access_key" => "typed-access-key", "secret_key" => "typed-secret-key"}, overrides))
+  # The stored target of the storage form tests that need a Test Connection to run: the environment's own target is the baseline
+  # endpoint with Use SSL (no saved row), and the credentials are the secrets media.storage.* in the Secrets ENV store
+  # (media-storage-consumes-secrets: the form has no credential fields, a candidate that is not the stored target gets none).
+  defp install_stored_target_with_credentials! do
+    Nebu.Secrets.TestSupport.isolate!()
+
+    Nebu.Secrets.TestSupport.set_env!(%{
+      "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "stored-access-key",
+      "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "stored-secret-key"
+    })
+
+    Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
+
+    Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
+      %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "93.184.216.34:9000", "NEBU_MEDIA_STORAGE_USE_SSL" => "true"}
+    end)
+  end
 
   defp post_storage(params, conn_builder \\ &build_admin_conn/2) do
     conn_builder.(:post, @storage_path)
@@ -896,24 +910,12 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     |> List.first()
   end
 
-  # Configures a real Nebu.Web.SecretBox at-rest key and encrypts `plaintext`
-  # under it — used only by the AC3 "blank secret resolves against the
-  # currently stored secret" test, which needs a genuine
-  # SecretBox-encrypted `secret_key_encrypted`/`access_key_encrypted` column
-  # value for `Nebu.Media.StorageConfig.get_for_connection/0`'s real decrypt
-  # path to hand `test_connection/1` a real plaintext to resolve against.
-  defp encrypt_stored_secret(plaintext) do
-    Application.put_env(:nebu_http, :admin_secret_at_rest, "test-11b-storage-ui-at-rest-secret")
-    Nebu.Web.SecretBox.encrypt(plaintext)
-  end
-
   @storage_config_loader_row %{
     "endpoint" => "old-endpoint:9000",
     "bucket" => "old-bucket",
     "region" => "us-east-1",
     "use_ssl" => false,
-    "access_key_encrypted" => nil,
-    "secret_key_encrypted" => nil,
+    "target_changed_at" => nil,
     "s3_key_prefix_template" => "{media_id}",
     "archive_bucket" => nil,
     # bugfix-add-sts-iam-endpoints-to-admin-ui (AC1): unset by default, same
@@ -1034,8 +1036,8 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
   # AC2: secret fields are write-only
   # ══════════════════════════════════════════════════════════════════════════
 
-  describe "AC2: secret fields are write-only" do
-    test "access_key and secret_key inputs render with no value attribute, regardless of a configured secret" do
+  describe "AC2 (reworked by media-storage-consumes-secrets): the form carries no credential inputs, the credentials are a status" do
+    test "no access_key / secret_key input is rendered; a credentials status block links to the Secrets page" do
       Application.put_env(:nebu_http, :media_storage_config_source, fn ->
         %{access_key: "AKIAEXAMPLEPLAINTEXT1234", secret_key: "super-secret-plaintext-value-5678"}
       end)
@@ -1047,23 +1049,22 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       body = conn.resp_body
 
-      for field <- ["access_key", "secret_key"] do
-        tag = find_input_tag(body, field)
-
-        assert tag,
-               "expected a #{field} <input> to be rendered on the storage form, body: #{body}"
-
-        assert String.contains?(tag, ~s(type="password")),
-               "expected the #{field} input to be type=\"password\", got: #{tag}"
-
-        refute String.contains?(tag, "value="),
-               "expected the #{field} input to carry NO value attribute at all, got: #{tag}"
-      end
+      assert find_input_tag(body, "access_key") == nil
+      assert find_input_tag(body, "secret_key") == nil
+      assert body =~ ~s(data-role="storage-credentials")
+      assert body =~ ~s(href="/admin/secrets")
     end
 
-    test "the rendered HTML never contains the actual stored plaintext access_key or secret_key" do
+    test "the rendered HTML never contains a credential value, whatever the config source returns or the Secrets store holds" do
       plaintext_access_key = "AKIA_MUST_NEVER_LEAK_9999"
       plaintext_secret_key = "must-never-leak-secret-plaintext-abcd"
+
+      Nebu.Secrets.TestSupport.isolate!()
+
+      Nebu.Secrets.TestSupport.set_env!(%{
+        "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => plaintext_access_key,
+        "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => plaintext_secret_key
+      })
 
       Application.put_env(:nebu_http, :media_storage_config_source, fn ->
         %{access_key: plaintext_access_key, secret_key: plaintext_secret_key}
@@ -1076,38 +1077,13 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       body = conn.resp_body
 
-      assert find_input_tag(body, "access_key"),
-             "expected the storage form to render (so this test can meaningfully check it " <>
-               "does not leak the secret), body: #{body}"
+      assert body =~ ~s(data-role="storage-credentials"), "the status block must render (so this test checks something)"
 
       refute String.contains?(body, plaintext_access_key),
-             "the rendered HTML must never contain the stored plaintext access_key"
+             "the rendered HTML must never contain a stored plaintext access key"
 
       refute String.contains?(body, plaintext_secret_key),
-             "the rendered HTML must never contain the stored plaintext secret_key"
-    end
-
-    test "each secret field renders a presence hint (configured/not configured) without the plaintext" do
-      Application.put_env(:nebu_http, :media_storage_config_source, fn ->
-        %{access_key: "AKIAHINTCHECK0001", secret_key: nil}
-      end)
-
-      conn = get_settings_page()
-
-      assert conn.status == 200,
-             "expected GET /admin/media/settings to render (200); got #{conn.status}"
-
-      body = conn.resp_body
-
-      assert find_input_tag(body, "access_key"),
-             "expected the storage form to render before checking presence hints, body: #{body}"
-
-      assert body =~ ~r/configured|currently set|leave blank/i,
-             "expected a presence hint (e.g. 'configured'/'leave blank to keep the current " <>
-               "value') near the secret fields, body: #{body}"
-
-      refute String.contains?(body, "AKIAHINTCHECK0001"),
-             "the presence hint must never leak the actual plaintext access_key"
+             "the rendered HTML must never contain a stored plaintext secret key"
     end
   end
 
@@ -1119,6 +1095,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     test "test-connection success (mocked S3 client) renders a role=status confirmation and does not persist" do
       test_pid = self()
 
+      install_stored_target_with_credentials!()
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn _candidate -> :ok end)
 
       Application.put_env(:nebu_http, :media_storage_config_writer, fn columns, set_at ->
@@ -1127,7 +1104,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
       end)
 
       conn =
-        post_test_connection(typed_keys(%{"endpoint" => "93.184.216.34:9000"}))
+        post_test_connection(storage_params(%{"endpoint" => "93.184.216.34:9000"}))
 
       assert conn.status == 200,
              "expected a Test Connection POST to re-render the page (200), not redirect or " <>
@@ -1141,6 +1118,8 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     end
 
     test "test-connection failure (mocked S3 client returning an error) renders a role=alert message without leaking secret material" do
+      install_stored_target_with_credentials!()
+
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn _candidate ->
         {:error,
          %{
@@ -1172,31 +1151,16 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
                "raw error reason"
     end
 
-    test "test-connection with a blank secret field resolves it against the currently stored secret server-side, never round-tripping plaintext to the response" do
-      stored_plaintext_secret = "server-side-only-secret-abc123"
-      encrypted = encrypt_stored_secret(stored_plaintext_secret)
+    test "test-connection attaches the credentials of the stored target server-side (redacted handles), never round-tripping plaintext to the response" do
+      install_stored_target_with_credentials!()
       test_pid = self()
-
-      Application.put_env(
-        :nebu_http,
-        :media_storage_config_loader,
-        # (a saved endpoint is only used with its full saved pair, so the row carries both keys)
-        fn ->
-          storage_config_loader_row(%{
-            "access_key_encrypted" => encrypt_stored_secret("server-side-only-access-key-abc123"),
-            "secret_key_encrypted" => encrypted,
-            "endpoint" => "93.184.216.34:9000",
-            "use_ssl" => true
-          })
-        end
-      )
 
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn candidate ->
         send(test_pid, {:test_connection_candidate, candidate})
         :ok
       end)
 
-      conn = post_test_connection(storage_params(%{"secret_key" => ""}))
+      conn = post_test_connection(storage_params(%{"secret_key" => "typed-by-an-old-client"}))
 
       assert conn.status == 200,
              "expected the Test Connection POST to re-render the page (200); got #{conn.status}"
@@ -1205,12 +1169,13 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
                       "expected Nebu.Media.StorageConfig.test_connection/1 to be called with " <>
                         "a candidate map"
 
-      assert candidate.secret_key == stored_plaintext_secret,
-             "a blank submitted secret_key must be resolved server-side against the currently " <>
-               "stored decrypted secret before the S3 call, got: #{inspect(candidate.secret_key)}"
+      assert Nebu.Secrets.Secret.expose(candidate.secret_key) == "stored-secret-key",
+             "the credentials of the stored target are resolved server-side from Nebu.Secrets, " <>
+               "a typed key of an old client never replaces them"
 
-      refute String.contains?(conn.resp_body, stored_plaintext_secret),
-             "the resolved plaintext secret must never round-trip into the response body"
+      refute inspect(candidate) =~ "stored-secret-key", "the candidate carries a redacted handle, not a cleartext"
+      refute String.contains?(conn.resp_body, "stored-secret-key"), "the resolved secret must never round-trip into the response body"
+      refute String.contains?(conn.resp_body, "typed-by-an-old-client")
     end
 
     test "test-connection does not call Nebu.Media.StorageConfig.upsert/1" do
@@ -1347,7 +1312,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "confirm_orphan_risk" => "true"
           })
@@ -1377,7 +1342,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
         :ok
       end)
 
-      conn = post_storage(typed_keys(%{"endpoint" => "93.184.216.34:9000"}))
+      conn = post_storage(storage_params(%{"endpoint" => "93.184.216.34:9000"}))
 
       assert conn.status in [200, 302, 303],
              "a fresh/empty storage config must save normally; got #{conn.status}: " <>
@@ -1408,7 +1373,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
         :ok
       end)
 
-      conn = post_storage(typed_keys(%{"endpoint" => "93.184.216.34:9000"}))
+      conn = post_storage(storage_params(%{"endpoint" => "93.184.216.34:9000"}))
 
       assert conn.status in [200, 302, 303],
              "expected a normal save when zero files reference storage_key; got " <>
@@ -1441,7 +1406,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "region" => "eu-central-1",
@@ -1501,7 +1466,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
         :ok
       end)
 
-      conn = post_storage(typed_keys(%{"bucket" => "brand-new-bucket"}))
+      conn = post_storage(storage_params(%{"bucket" => "brand-new-bucket"}))
 
       assert conn.status in [200, 302, 303],
              "expected a valid save to succeed; got #{conn.status}: #{conn.resp_body}"
@@ -1662,9 +1627,10 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     end
 
     test "the test-connection result carries role=\"status\" on success and role=\"alert\" on failure" do
+      install_stored_target_with_credentials!()
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn _candidate -> :ok end)
 
-      success_conn = post_test_connection(typed_keys())
+      success_conn = post_test_connection(storage_params())
 
       assert success_conn.status == 200,
              "expected a successful Test Connection to re-render at 200; got " <>
@@ -1678,7 +1644,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
         {:error, :connection_refused}
       end)
 
-      failure_conn = post_test_connection(typed_keys())
+      failure_conn = post_test_connection(storage_params())
 
       assert failure_conn.status == 200,
              "expected a failed Test Connection to re-render at 200; got #{failure_conn.status}"
@@ -1778,7 +1744,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "iam_endpoint" => "",
@@ -1824,7 +1790,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "iam_endpoint" => ""
@@ -1877,7 +1843,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
       # would.
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "region" => "eu-west-2",
             "iam_endpoint" => iam_env,
             "sts_endpoint" => sts_env
@@ -1946,7 +1912,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "iam_endpoint" => env_iam
@@ -1994,7 +1960,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "region" => "eu-west-2",
             "iam_endpoint" => "",
             "sts_endpoint" => ""
@@ -2054,7 +2020,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "region" => "eu-west-2",
             "iam_endpoint" => ""
           })
@@ -2109,7 +2075,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "region" => "eu-south-1",
@@ -2162,7 +2128,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
       end)
 
       params =
-        typed_keys(%{
+        storage_params(%{
           "endpoint" => "93.184.216.34:9000",
           "bucket" => "stable-bucket",
           "region" => "eu-west-3"
@@ -2188,6 +2154,8 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
     test "candidate_from_params/1 carries iam/sts through to test_connection/1's candidate map" do
       test_pid = self()
+      # the candidate must be the stored target to reach the test function (AC9.4)
+      install_stored_target_with_credentials!()
 
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn candidate ->
         send(test_pid, {:test_connection_candidate, candidate})
@@ -2199,7 +2167,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_test_connection(
-          typed_keys(%{"iam_endpoint" => iam_url, "sts_endpoint" => sts_url})
+          storage_params(%{"iam_endpoint" => iam_url, "sts_endpoint" => sts_url})
         )
 
       assert conn.status == 200,
@@ -2336,7 +2304,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
       sts_url = "https://93.184.216.34:4443/sts"
 
       conn =
-        post_storage(typed_keys(%{"iam_endpoint" => iam_url, "sts_endpoint" => sts_url}))
+        post_storage(storage_params(%{"iam_endpoint" => iam_url, "sts_endpoint" => sts_url}))
 
       assert conn.status in [200, 302, 303],
              "expected a valid https iam/sts save to succeed; got #{conn.status}: " <>
@@ -2386,7 +2354,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
       # verbatim, untouched.
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "region" => "eu-west-2",
             "iam_endpoint" => bad_env_iam
           })
@@ -2476,7 +2444,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "iam_endpoint" => ""
@@ -2527,7 +2495,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             "endpoint" => "93.184.216.34:9000",
             "bucket" => "stable-bucket",
             "iam_endpoint" => iam_url,
@@ -2575,7 +2543,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
 
       conn =
         post_storage(
-          typed_keys(%{
+          storage_params(%{
             # pinned to the loader row's defaults (test-review MINOR-1): isolates
             # "only iam/sts changed" as the test name implies, independent of the
             # orphan-risk gate's own endpoint/bucket diffing (bypassed here via
@@ -2840,7 +2808,7 @@ defmodule Nebu.Admin.MediaSettingsControllerTest do
     test "AC7 the storage actions render the warning too (the test connection re-renders the same page)" do
       Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn _candidate -> :ok end)
 
-      conn = post_test_connection(typed_keys(%{"endpoint" => "93.184.216.34:9000"}))
+      conn = post_test_connection(storage_params(%{"endpoint" => "93.184.216.34:9000"}))
 
       assert conn.status == 200
       assert [_node] = damaged_nodes(conn.resp_body)

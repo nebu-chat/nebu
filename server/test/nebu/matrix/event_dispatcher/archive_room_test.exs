@@ -241,9 +241,7 @@ defmodule Nebu.Matrix.EventDispatcher.ArchiveRoomTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(:archive_room_test_db) != :undefined do
-      :ets.delete(:archive_room_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:archive_room_test_db)
 
     :ets.new(:archive_room_test_db, [:named_table, :public, :set])
 
@@ -256,21 +254,15 @@ defmodule Nebu.Matrix.EventDispatcher.ArchiveRoomTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
       Application.delete_env(:event_dispatcher, :admin_db_module)
 
-      if :ets.info(:archive_room_test_db) != :undefined do
-        :ets.delete(:archive_room_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:archive_room_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok
@@ -564,9 +556,7 @@ defmodule Nebu.Matrix.EventDispatcher.ArchiveRoomTest do
 
   describe "Story 9-9 AC5 — double-archive concurrent safety" do
     setup do
-      if :ets.info(:double_archive_test_db) != :undefined do
-        :ets.delete(:double_archive_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:double_archive_test_db)
 
       :ets.new(:double_archive_test_db, [:named_table, :public, :set])
 
@@ -575,13 +565,8 @@ defmodule Nebu.Matrix.EventDispatcher.ArchiveRoomTest do
       on_exit(fn ->
         Application.delete_env(:event_dispatcher, :admin_db_module)
 
-        # on_exit runs in a separate process — guard + delete is TOCTOU-prone.
-        # Use try/rescue to handle the race where another cleanup already deleted the table.
-        try do
-          :ets.delete(:double_archive_test_db)
-        rescue
-          ArgumentError -> :ok
-        end
+        # on_exit runs in a separate process: the shared helper tolerates a table that is already gone.
+        Nebu.Test.Ets.delete_if_present(:double_archive_test_db)
       end)
 
       :ok

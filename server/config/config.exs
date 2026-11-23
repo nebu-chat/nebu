@@ -49,7 +49,12 @@ config :phoenix,
     "oidc_displayname_claim",
     "oidc_email_claim",
     "admin_group_claim",
-    "matrix_session_ttl_seconds"
+    "matrix_session_ttl_seconds",
+    # secrets-module/secrets-admin-ui (AC9): the set form's field is `secret[value]`; the cleartext of a secret must never reach
+    # Phoenix's debug parameter log, also when the request is refused. "value" is a substring match (covers secret_value); "secret"
+    # masks a malformed flat `secret` parameter.
+    "value",
+    "secret"
   ]
 
 # ── admin-ui-migration: Phoenix LiveView Admin UI endpoint (compile-time base) ──
@@ -273,5 +278,11 @@ config :nebu, :media_orphan_detection,
 config :nebu, :media_archive,
   released_archive_after_days: nil,
   archive_delete_from_primary: false
+
+# E2E demo registry entries (story secrets-admin-ui). The build arg NEBU_E2E_SECRETS_DECLARATIONS of server/Dockerfile,
+# set to true by the dev/e2e docker-compose.yml, compiles the two demo entries into Nebu.Secrets.Registry. Read here and
+# consumed through Application.compile_env/3 so Mix tracks the switch and recompiles on a change. Never true for a
+# production image.
+config :nebu, :secrets_e2e_declarations, System.get_env("NEBU_E2E_SECRETS_DECLARATIONS") == "true"
 
 import_config "#{config_env()}.exs"

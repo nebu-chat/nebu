@@ -102,6 +102,7 @@ defmodule Nebu.Admin.OAuthAdminHelpers do
       ["", "admin", "users", id | _] -> object_page("/admin/users", id)
       ["", "admin", "logs", "config" | _] -> "/admin/logs/config"
       ["", "admin", "media", "settings" | _] -> "/admin/media/settings"
+      ["", "admin", "secrets" | _] -> "/admin/secrets"
       _ -> "/admin/dashboard"
     end
   end
@@ -120,6 +121,7 @@ defmodule Nebu.Admin.OAuthAdminHelpers do
   defp nav_for("/admin/logs/config" <> _), do: "logs-config"
   defp nav_for("/admin/media/settings" <> _), do: "media-settings"
   defp nav_for("/admin/dashboard"), do: "dashboard"
+  defp nav_for("/admin/secrets" <> _), do: "secrets"
   defp nav_for("/admin/config/claim-mapping"), do: "claim-mapping"
   defp nav_for("/admin/config/role-mapping"), do: "role-mapping"
   defp nav_for(path), do: if(String.ends_with?(path, "/revoke"), do: "oauth-approved-clients", else: "oauth-pending-clients")

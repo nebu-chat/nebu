@@ -450,7 +450,8 @@ defmodule Nebu.Admin.AdminReauthTest do
 
       m = marker(conn)
       assert m["path"] == @role_page and m["kind"] == "auth_time" and m["sub"] == "admin-1"
-      assert Map.keys(m) |> Enum.sort() == ["at", "claims_fp", "claims_fp_complete", "claims_fp_path", "kind", "path", "sub"]
+      # claims_all_* (story compliance-admin-login): the fingerprint of the whole claims tree for the compliance claim of the same page
+      assert Map.keys(m) |> Enum.sort() == ["at", "claims_all_complete", "claims_all_fp", "claims_fp", "claims_fp_complete", "claims_fp_path", "kind", "path", "sub"]
       assert m["claims_fp_complete"] == true
       hashes = chunks6(m["claims_fp"])
       for v <- ["instance_admin", "ops-admins"], do: assert(Auth.role_claim_hash(v) in hashes, v)

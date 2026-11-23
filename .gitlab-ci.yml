@@ -266,6 +266,18 @@ build-server-image:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - if: '$CI_COMMIT_BRANCH =~ /^release\//'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+# Story compliance-admin-login (definition of done, e2e): the browser e2e jobs run from THIS image (NEBU_E2E_PREBUILT=1, docker-compose.ci.yml:
+# `server-e2e`). It differs from `build-server-image` in exactly one build argument: NEBU_E2E_SECRETS_DECLARATIONS=true compiles the two e2e.secretsui.*
+# demo declarations into the Secrets registry (the Secrets admin page scenarios need them). The attested main / release / dev-* images come from
+# `build-server-image` and keep the argument unset: they must never carry the demo declarations. No release or dev-* destination is pushed from here.
+build-server-image-e2e:
+  !!merge <<: *build_ci_image
+  stage: build
+  script:
+    - /kaniko/executor --context "${CI_PROJECT_DIR}/server" --dockerfile server/Dockerfile --build-arg NEBU_E2E_SECRETS_DECLARATIONS=true --destination "${CI_REGISTRY_IMAGE}/server-e2e:${CI_COMMIT_SHA}" --cache=true --cache-ttl=24h
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 # ─── Pre-release Image Builds (main branch) ───────────────────────────────
 # The dev-* tags are aliases of the DevGuard-attested main image: job `prerelease-version-tag` lives in
 # .gitlab/ci/prerelease-image-aliases.yml (included with the same main rule as the DevGuard components, see there).
@@ -320,7 +332,7 @@ integration-test:
 #
 # Trigger policy (all three): MANUAL everywhere, like `integration-test` (a full run is 20-60 minutes and the jobs need a docker-tagged DinD runner,
 # which not every GitLab instance has: an automatic job without such a runner sits in `pending` forever). Start them via Run pipeline -> the manual
-# job, or locally with the `make test-e2e-*` targets; a manual job with `allow_failure: true` never blocks. They run from the prebuilt `build-server-image` registry image on merge request and main pipelines (NEBU_E2E_PREBUILT=1:
+# job, or locally with the `make test-e2e-*` targets; a manual job with `allow_failure: true` never blocks. They run from the prebuilt `build-server-image-e2e` registry image (`build-server-image` plus the e2e secrets declarations) on merge request and main pipelines (NEBU_E2E_PREBUILT=1:
 # one Kaniko build, no 5-10 minute image build in the DinD daemon); a branch pipeline (no merge request) builds the image in DinD.
 # `allow_failure: true` on purpose: a documented set of known failing scenarios remains (docs/architecture/07-deployment.md, "Browser e2e jobs",
 # and e2e/KNOWN-FAILURES.md); the job is the signal, the list says which red scenarios are expected. Remove `allow_failure` once the list is empty.
@@ -516,7 +528,7 @@ integration-test-k8s:
     NEBU_DB_URL_MIGRATE: "postgresql://nebu@postgres:5432/nebu"
     DATABASE_URL: "ecto://nebu@postgres:5432/nebu"
     NEBU_INTERNAL_SECRET_FILE: ""
-    NEBU_INTERNAL_SECRET: "ci-example-secret"
+    NEBU_INTERNAL_SECRET: "ci-example-secret-0123456789abcdef0123456789abcdef"
     NEBU_SERVER_NAME: "localhost"
     NEBU_OIDC_ISSUER: "http://dex:5556/dex"
     NEBU_ADMIN_OIDC_CLIENT_ID: "nebu-admin"

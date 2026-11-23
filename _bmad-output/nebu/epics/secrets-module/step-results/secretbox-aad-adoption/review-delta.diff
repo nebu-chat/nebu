@@ -1,0 +1,258 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 6556e9e3..aa2cd88d 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -21,7 +21,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+ 
+ ### Security
+ 
+-- **SecretBox AAD adoption** (story `secretbox-aad-adoption`, epic `secrets-module`, ADR-033 §7): the OIDC refresh token of a Matrix session, the admin session-cookie refresh token and the OIDC client secret (`server_config.oidc_client_secret`) are now cryptographically bound to their location with structured AAD (`SecretBox.aad_for/2`), so a ciphertext copied to another user's session, another device or another config row is rejected instead of being used. Old v1 / no-AAD blobs stay read-compatible for one release (per-location fallback) and are re-written with AAD on the next natural write (token refresh, worker extend, admin cookie refresh, bootstrap re-save); there is no bulk migration. `SecretBox.rewrap/2` needs `legacy: true` for a v1 blob under a target AAD. **Boot validation:** the server refuses to start with an unreadable `NEBU_INTERNAL_SECRET[_FILE]` / `NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]`, a current secret containing a comma or newline, or any secret shorter than 32 bytes (all secret sources are trimmed). **Rollout (accepted risk):** no rolling downgrade - nodes of the previous version cannot read AAD-bound blobs written after this release (users and admins log in again, re-run the bootstrap wizard). ADR-033 §7 now also states that rotation does not cover a compromised key and gives the compromise procedure.
++- **SecretBox AAD adoption** (story `secretbox-aad-adoption`, epic `secrets-module`, ADR-033 §7): the OIDC refresh token of a Matrix session, the admin session-cookie refresh token and the OIDC client secret (`server_config.oidc_client_secret`) are now cryptographically bound to their location with structured AAD (`SecretBox.aad_for/2`), so a ciphertext copied to another user's session, another device or another config row is rejected instead of being used. Old v1 / no-AAD blobs stay read-compatible for one release (per-location fallback; OAuth-flow sessions written by `matrix/oauth_session.ex` are not bound yet, so that fallback cannot be removed before the OAuth follow-up binds them) and are re-written with AAD on the next natural write (token refresh, worker extend, admin cookie refresh, bootstrap re-save); there is no bulk migration. `SecretBox.rewrap/2` needs `legacy: true` for a v1 blob under a target AAD. **Boot validation:** the server refuses to start with an unreadable `NEBU_INTERNAL_SECRET[_FILE]` / `NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]`, a current secret containing a comma or newline, or any secret shorter than 32 bytes (all secret sources are trimmed; the PREVIOUS list is split on comma and newline for both `NEBU_INTERNAL_SECRET_PREVIOUS` and `NEBU_INTERNAL_SECRET_PREVIOUS_FILE`). **Rollout (accepted risk):** no rolling downgrade - nodes of the previous version cannot read AAD-bound blobs written after this release (users and admins log in again, re-run the bootstrap wizard). ADR-033 §7 now also states that rotation does not cover a compromised key and gives the compromise procedure.
+ 
+ ### Changed
+ 
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index bb96b826..6a062006 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-16
++# [secretbox-aad-adoption] 2026-11-16T08:43Z code-review cycle 1 -> 1 MAJOR (AC7 PREVIOUS_FILE comma split regression) + 3 MINOR; owner decided comma+newline for _FILE too -> fix cycle 2
+ # [secretbox-aad-adoption] 2026-11-16T08:39Z ux-gate → CLEAN
+ # [secretbox-aad-adoption] 2026-11-16T08:39Z ci-gate -> unit 8300/8300 + focused container run with integration tag 748 tests 0 failures (fast gate cycle 1; full integration deferred to 6b)
+ # [secretbox-aad-adoption] 2026-11-16T08:39Z dev-story → done (cycle 1)
+@@ -80,13 +81,13 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "secretbox-aad-adoption"
+-current_step: "ci-gate"
++current_step: "dev-story"
+ completed:
+   - create-story
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 1
++cycle_count: 2
+ blocked_reason: null
+-last_updated: "2026-11-16T08:39Z"
++last_updated: "2026-11-16T08:43Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/code-review-findings.md
+index 01264830..797e8022 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/code-review-findings.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/code-review-findings.md
+@@ -1,11 +1,22 @@
+-# CI gate cycle 0 findings (not a code review) - story secretbox-aad-adoption
++# code-review — cycle 1
++INFO | review-prescan.md | prescan reported no MAJOR/MINOR/HINT lines (2472 added lines, 32 files, no migration) | none
++MAJOR | server/lib/nebu/web/secret_box.ex:350 | AC7 regression: NEBU_INTERNAL_SECRET_PREVIOUS_FILE is now split on newline only, but before this change it was also split on "," and ADR-033 line 233 (still unchanged) documents "NEBU_INTERNAL_SECRET_PREVIOUS[_FILE], newline- or comma-separated". A file with "oldkeyA,oldkeyB" that worked yesterday now becomes ONE entry "oldkeyA,oldkeyB": it is >= 32 bytes so validate_keyring! accepts it, it matches no kid, and every blob under those keys silently fails (sessions get 401, client secret becomes ""). This breaks AC7 "existing PREVIOUS configurations that worked keep working". No working PREVIOUS entry could ever contain a comma (the old code always split on comma), so newline-only gains nothing. The AC itself contradicts itself here ("newline-only for _FILE" vs "keep working"), so the owner has to decide | either keep splitting PREVIOUS_FILE on "," as well (and document that), or make validate_keyring! refuse a PREVIOUS_FILE entry that contains "," (names the variable only); in both cases fix ADR-033 line 233 so it no longer contradicts the new §7 text at line 296
++MINOR | server/lib/nebu/web/secret_box.ex:159 | AC1 deviation not recorded: a raw `aad: ""` (and the default <<>>) is still accepted by encrypt/decrypt/rewrap as "no AAD" (existing secret_box_test relies on that), and nothing rejects it on a call that asks for binding. The story text still requires ArgumentError; neither the story nor follow-ups.md records the decision | record the decision in the story (AC1 amendment) or follow-ups.md ("no AAD" = omit the key or pass ""; binding = aad_for/2 only), or implement the rejection
++MINOR | server/lib/nebu/matrix/oauth_session.ex:341 | The OAuth exception writes into the SAME column `matrix_sessions.oidc_refresh_token` without AAD (rotation at :433 via encrypt/1), and the read goes through HttpPublic.revalidate_with_idp -> legacy_decrypt_session_rt. So OAuth sessions never get bound, and the "delete the legacy fallback in a later release" promise in http_public.ex:862, CHANGELOG ("read-compatible only for one release") and ADR-033 §7 is false for them: deleting the fallback would 401 every OAuth session. follow-ups.md does not mention this coupling | add to the follow-ups row (and ADR §7 paragraph) that legacy_decrypt_session_rt can only be removed after the OAuth follow-up binds oauth_session.ex writes with the same aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id]); state in the CHANGELOG that OAuth-flow sessions are not bound yet
++MINOR | server/lib/nebu/admin/auth.ex:1799 | test-review MINOR still open: refreshable?/2 (LiveView on_mount gate) now calls decrypt_cookie_rt, but the only on_mount test (admin_token_refresh_test.exs:451) uses a no-AAD blob that passes via the legacy fallback. Neither a correctly bound blob (must be refreshable) nor another admin's blob (must not be) is tested on that path | add two on_mount tests in admin_secret_aad_test.exs: bound to own sub = mount proceeds; bound to another sub = halt + redirect to login
++INFO | server/lib/nebu/admin/auth.ex:1759 | stale comment: the refreshable? security note still says "`SecretBox.decrypt(enc_rt)` succeeds"; it now means the AAD-bound decrypt or the legacy fallback (decrypt_cookie_rt) | update the comment wording
++INFO | server/lib/nebu/web/secret_box.ex:185 | AC6: `legacy: true` is enforced in rewrap/2, but no lib code calls rewrap at all (lazy migration uses decrypt_legacy + encrypt), so "only the lazy-migration paths pass it" holds trivially | none
++INFO | server/test/nebu/web/secret_box_aad_adoption_test.exs:168 | the AC1 scan allowlist also has nebu/secrets/migration/storage_credentials.ex (media_storage_config import, story 02/04 scope), not only the four OAuth files that the amended AC1 text says "exactly". The decision is fine, but the AC wording is off | name storage_credentials.ex in the AC1 amendment or in the test comment
++INFO | server/lib/nebu/web/secret_box.ex:330 | current_secret/0 still uses File.read!; at runtime (after boot validation passed) a NEBU_INTERNAL_SECRET_FILE that becomes unreadable raises File.Error, whose message contains the path. Unchanged behaviour, documented in the comment | optional: reuse read_secret_file!/2 here too
++INFO | server/test/nebu/media/storage_secrets_registry_test.exs:… | unrelated drive-by edit: is_integer/is_binary guards dropped to silence type warnings (`entry.max_size >= 128` would also hold for a binary under term ordering). Acceptable only because the compiler proves the types | none
++INFO | server/lib/nebu/admin/auth.ex:204 | admin rotation encrypts with the new claims["sub"]. When the IdP keeps the RT and the blob is not legacy, the old blob stays bound to the OLD sub; if sub ever changed, the next refresh fails closed (logout). Matches the existing accepted refresh identity-binding pattern | none
++INFO | server/lib/nebu/matrix/http_public.ex:822 | verified: lazy migration is correct per location. AAD first, legacy only on {:error,:decrypt_failed}; a provider-rotated RT always wins; a legacy plaintext only flows into encrypt_session_rt; /refresh and the worker (auth_api=legacy only) rewrite it bound; a bound blob is never written back unbound by the legacy-auth path; foreign blobs give a confirmed 401 / worker hard-invalidate with no IdP call; admin gives a clean redirect; client secret gives "" | none
++INFO | server/lib/nebu/web/secret_box.ex:385 | verified: boot validation messages name only the variable and the rule (no value, path or File.Error text). NEBU_INTERNAL_SECRET_FILE="" now falls through to the env var (it used to crash on File.read!("")). CI value lengthened; Makefile generates 64 hex characters | none
++INFO | CHANGELOG.md:22 | verified: AC9/AC10 content is present in ADR-033 §7 (compromise case + procedure, rollout/no downgrade + per-location recovery) and in the CHANGELOG | none
+ 
+-Full integration run (log: ci-cycle0.log): 14317 tests, 6 failures. 2 pre-existing (OAuthSigningKeys, OAuthIdpDelegation AC6/D19).
+-Migration000060DeviceListChangesTest:197 is a load/order flake (passes alone, 28/28) - ignore.
+-
+-MAJOR | 3 old tests assert the OLD AAD-less storage of the oidc refresh token and now fail because the code correctly writes AAD-bound blobs. Update them to decrypt with the location AAD (aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id])), the same way you already fixed admin_token_refresh_test; keep their intent (rotation persisted, stored encrypted):
+-- server/test/nebu/matrix/login_refresh_test.exs:981  (POST /refresh rotation persisted)
+-- server/test/nebu/matrix/session/refresh_semantics_test.exs:439  (worker extend stores rotated OIDC RT)
+-- server/test/nebu/matrix/session/refresh_semantics_test.exs:1079 area ("review cycle 1 M3": worker losing the race stores provider-rotated RT on the active row)
+-Then grep server/test for any other plain `SecretBox.decrypt(` of matrix_sessions.oidc_refresh_token / admin cookie blobs / client secret that the full run would hit, and fix them too.
+-Run these test files with the :integration tag in the container (make-style, `--include integration`) and re-run the whole story set; the dev agent previously only ran make test-unit-elixir, which skips integration-tagged tests.
++## OWNER DECISION (2026-11-16) for fix cycle 2
++- MAJOR (AC7): NEBU_INTERNAL_SECRET_PREVIOUS_FILE must be split on comma AND newline (same as env). Fix secret_box.ex:350 normalization, add a test with a comma-separated file, update ADR-033 (line ~233) and CHANGELOG so both say comma/newline for env and _FILE. The story AC7 was amended accordingly.
++- MINOR AC1 `aad: ""`: decision recorded as an amendment in the story (stays accepted as "no AAD"); no code change.
++- MINOR OAuth coupling: add to follow-ups.md OAuth row, ADR-033 section 7 and CHANGELOG that `legacy_decrypt_session_rt` can only be removed after the OAuth follow-up binds oauth_session.ex writes with aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id]); OAuth-flow sessions are not bound yet.
++- MINOR: add the two on_mount tests for refreshable?/2 (own-sub bound blob proceeds; other sub's blob halts + redirect to login) in admin_secret_aad_test.exs.
++- Run all changed/added test files in the container WITH --include integration where tagged.
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/reviewed-tree.txt
+new file mode 100644
+index 00000000..660a2f4b
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/reviewed-tree.txt
+@@ -0,0 +1 @@
++ff919434ce2babe336ea88788bcd994060710226
+diff --git a/docs/architecture/adr/ADR-033-secrets-module.md b/docs/architecture/adr/ADR-033-secrets-module.md
+index b09a7193..6373f8a8 100644
+--- a/docs/architecture/adr/ADR-033-secrets-module.md
++++ b/docs/architecture/adr/ADR-033-secrets-module.md
+@@ -291,9 +291,13 @@ re-save); there is no bulk migration job. `SecretBox.rewrap/2` only rewraps a v1
+ non-empty target AAD with the explicit `legacy: true` option. The four OAuth modules
+ (`oauth/authorize.ex`, `oauth/account.ex`, `oauth/signing_key_store.ex`, `matrix/oauth_session.ex`)
+ stay location-independent for now (owner-approved exception, own follow-up story).
++OAuth-flow sessions are therefore not bound yet: `matrix/oauth_session.ex` writes the same
++`matrix_sessions.oidc_refresh_token` column without AAD, so the per-location legacy fallback for that
++column (`legacy_decrypt_session_rt`) can only be removed after the OAuth follow-up binds those writes
++with `aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id])`.
+ 
+ **Keyring hygiene.** Every root/previous secret source is trimmed by one normaliser; the previous
+-list is split on `,` / newline for `NEBU_INTERNAL_SECRET_PREVIOUS` and on newline only for
++list is split on `,` / newline for both `NEBU_INTERNAL_SECRET_PREVIOUS` and
+ `NEBU_INTERNAL_SECRET_PREVIOUS_FILE`. The server refuses to boot (`Nebu.Application.validate_keyring!/0`)
+ on an unreadable `_FILE`, a current secret containing a comma or newline, or any current/previous
+ secret shorter than 32 bytes; the error names only the variable and the rule.
+diff --git a/docs/stories/secrets-module/05-secretbox-aad-adoption.md b/docs/stories/secrets-module/05-secretbox-aad-adoption.md
+index f2678cb5..fac561c0 100644
+--- a/docs/stories/secrets-module/05-secretbox-aad-adoption.md
++++ b/docs/stories/secrets-module/05-secretbox-aad-adoption.md
+@@ -47,7 +47,7 @@ not here.
+ equivalent `aad: {domain, parts}` option) that builds the AAD bytes itself with an unambiguous,
+ length-prefixed canonical encoding (`domain` and every part, so `("a","bc")` and `("ab","c")`
+ differ). Call sites never concatenate AAD by hand. An empty `domain`, an empty part list, or the
+-raw `aad: ""` on a call that asks for binding is rejected with `ArgumentError` (Kassandra #2);
++raw `aad: ""` on a call that asks for binding is rejected with `ArgumentError` (Kassandra #2; amendment 2026-11-16: `aad: ""` / the default stay accepted as "no AAD" because existing callers and tests rely on it; binding is only expressed through `aad_for/2`, which rejects empty input);
+ plain `encrypt/1`/`decrypt/1` without AAD keep working for explicit location-independent uses
+ (none remain in `server/lib` after this story except the four OAuth modules `oauth/authorize.ex`, `oauth/account.ex`, `oauth/signing_key_store.ex` and `matrix/oauth_session.ex`, which are an owner-approved exception handled in a follow-up story; a test asserts that and allowlists exactly those files).
+ 
+@@ -84,7 +84,7 @@ it. v2 blobs rewrapped with a wrong `from_aad` still fail.
+ **AC7: Source normalization (LOW #3).** One function normalizes every root/previous secret source
+ (env and `_FILE`, current and previous): trim leading/trailing whitespace and newlines; reject
+ (at boot, see AC8) a current secret that contains a comma or newline; document the PREVIOUS list
+-separators (`,` / newline for env, newline-only for `_FILE`). Existing PREVIOUS configurations
++separators (`,` / newline for BOTH env and `_FILE`; owner decision 2026-11-16 after code review: `_FILE` keeps splitting on commas so no existing PREVIOUS configuration breaks, and ADR-033 and the CHANGELOG say so). Existing PREVIOUS configurations
+ that worked keep working.
+ 
+ **AC8: Boot-time keyring validation and minimum length (LOW #4, #5).** `Nebu.Application` start
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 8f05b5ac..25163933 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -88,3 +88,5 @@ Report: `docs/stories/secrets-module/security-reports/media-storage-consumes-sec
+ ### secretbox-aad-adoption: OAuth modules (owner decision 2026-11-16)
+ 
+ Owner decision: story 05 does NOT bind the OAuth blobs to a location. `oauth/authorize.ex`, `oauth/account.ex`, `oauth/signing_key_store.ex` and `matrix/oauth_session.ex` still call `SecretBox.encrypt/1` and `decrypt/1` without AAD (not in the original call-site list of the story; the AC1 scan allowlists exactly these four files). Follow-up story: bind each to its row/location with `aad_for/2` and lazy read-compat, then remove the allowlist entries.
++
++Coupling: `matrix/oauth_session.ex` writes the SAME column `matrix_sessions.oidc_refresh_token` without AAD (rotation via `encrypt/1`), and its read path goes through `HttpPublic.revalidate_with_idp` -> `legacy_decrypt_session_rt`. OAuth-flow sessions are therefore not bound yet, and `legacy_decrypt_session_rt` (and the other `legacy_*` fallbacks for that column) can only be removed AFTER this follow-up binds the `oauth_session.ex` writes with `aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id])`; removing it earlier would 401 every OAuth session. The scan allowlist of the AC1 test also contains `nebu/secrets/migration/storage_credentials.ex` (the `media_storage_config` import of stories 02/04), not only the four OAuth files.
+diff --git a/server/lib/nebu/admin/auth.ex b/server/lib/nebu/admin/auth.ex
+index 795152f6..e8cb6c51 100644
+--- a/server/lib/nebu/admin/auth.ex
++++ b/server/lib/nebu/admin/auth.ex
+@@ -1756,8 +1756,9 @@ defmodule Nebu.Admin.Auth do
+   # decryptability is NECESSARY but NO LONGER SUFFICIENT. Both conditions are
+   # required:
+   #
+-  #   1. `SecretBox.decrypt(enc_rt)` succeeds (was legitimately written by this
+-  #      server, not corrupt/forged) — as before.
++  #   1. the AAD-bound decrypt (or the legacy fallback, `decrypt_cookie_rt/2`) of
++  #      `enc_rt` succeeds (was legitimately written by this server for THIS admin,
++  #      not corrupt/forged/copied from another admin's cookie).
+   #   2. `now <= refresh_grace_exp` — a FIXED, bounded timestamp written into the
+   #      session at login and on every successful HTTP-path refresh (see
+   #      `put_current_user/2` and `@refresh_grace_seconds`). This is the
+diff --git a/server/lib/nebu/web/secret_box.ex b/server/lib/nebu/web/secret_box.ex
+index 6c11d05d..6b3db45d 100644
+--- a/server/lib/nebu/web/secret_box.ex
++++ b/server/lib/nebu/web/secret_box.ex
+@@ -341,13 +341,14 @@ defmodule Nebu.Web.SecretBox do
+     end
+   end
+ 
+-  # {raw previous list, separators}: env splits on newline and comma, `_FILE` on newline only.
++  # Previous secrets: both `NEBU_INTERNAL_SECRET_PREVIOUS` and `_PREVIOUS_FILE` split on
++  # newline and comma (AC7: a comma-separated file that worked before keeps working).
+   defp previous_secrets do
+     case System.get_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE") do
+       path when is_binary(path) and path != "" ->
+         path
+         |> read_secret_file!("NEBU_INTERNAL_SECRET_PREVIOUS_FILE")
+-        |> split_previous(["\r\n", "\n"])
++        |> split_previous(["\r\n", "\n", ","])
+ 
+       _ ->
+         "NEBU_INTERNAL_SECRET_PREVIOUS"
+diff --git a/server/test/nebu/admin/admin_secret_aad_test.exs b/server/test/nebu/admin/admin_secret_aad_test.exs
+index 2a98888a..83cd820d 100644
+--- a/server/test/nebu/admin/admin_secret_aad_test.exs
++++ b/server/test/nebu/admin/admin_secret_aad_test.exs
+@@ -234,6 +234,45 @@ defmodule Nebu.Admin.AdminSecretAadTest do
+     end
+   end
+ 
++  # ── AC3: LiveView on_mount gate (refreshable?/2) ──
++
++  describe "AC3: LiveView on_mount refreshable? gate uses the bound decrypt" do
++    defp on_mount_session(sub, blob) do
++      now = System.system_time(:second)
++
++      %{
++        "current_user" => %{
++          "sub" => sub,
++          "email" => "#{sub}@example.com",
++          "admin" => true,
++          # id_token expired: only the refreshable? grace path can keep the mount alive
++          "session_exp" => now - 1,
++          "refresh_grace_exp" => now + 180
++        },
++        "admin_oidc_rt" => blob
++      }
++    end
++
++    defp run_on_mount(session) do
++      Auth.on_mount(:require_admin, %{}, session, %Phoenix.LiveView.Socket{endpoint: Nebu.Admin.Endpoint})
++    end
++
++    @tag ac: "AC3"
++    test "a blob bound to the admin's own sub keeps the mount alive" do
++      blob = SecretBox.encrypt("kai-cookie-rt", aad: cookie_aad("kai"))
++
++      assert {:cont, _socket} = run_on_mount(on_mount_session("kai", blob))
++    end
++
++    @tag ac: "AC3"
++    test "a blob bound to another admin's sub halts and redirects to /admin/login" do
++      stolen = SecretBox.encrypt("mallory-cookie-rt", aad: cookie_aad("mallory"))
++
++      assert {:halt, socket} = run_on_mount(on_mount_session("kai", stolen))
++      assert {:redirect, %{to: "/admin/login"}} = socket.redirected
++    end
++  end
++
+   # ── AC4 ──
+ 
+   describe "AC4: OIDC client secret (server_config.oidc_client_secret)" do
+diff --git a/server/test/nebu/web/secret_box_aad_adoption_test.exs b/server/test/nebu/web/secret_box_aad_adoption_test.exs
+index 5ec78c93..dfcb7b79 100644
+--- a/server/test/nebu/web/secret_box_aad_adoption_test.exs
++++ b/server/test/nebu/web/secret_box_aad_adoption_test.exs
+@@ -273,7 +273,7 @@ defmodule Nebu.Web.SecretBoxAadAdoptionTest do
+     end
+ 
+     @tag ac: "AC7"
+-    test "padded PREVIOUS entries (env: comma / newline; _FILE: newline) keep working", %{tmp: tmp} do
++    test "padded PREVIOUS entries (comma / newline, env and _FILE) keep working", %{tmp: tmp} do
+       old_blob = build_v1("pt-old", @old)
+       current_blob = SecretBox.encrypt("pt-current")
+ 
+@@ -290,6 +290,21 @@ defmodule Nebu.Web.SecretBoxAadAdoptionTest do
+       assert {:ok, "pt-old"} = SecretBox.decrypt(old_blob)
+     end
+ 
++    @tag ac: "AC7"
++    test "a comma-separated NEBU_INTERNAL_SECRET_PREVIOUS_FILE keeps working (comma and newline)", %{tmp: tmp} do
++      old_blob = build_v1("pt-old", @old)
++      other_blob = build_v1("pt-other", "another-previous-secret-0123456789abcdef")
++      use_env_secret(@current)
++
++      path = Path.join(tmp, "previous-comma")
++      File.write!(path, "another-previous-secret-0123456789abcdef," <> @old <> "\n")
++      System.put_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE", path)
++
++      assert {:ok, "pt-old"} = SecretBox.decrypt(old_blob)
++      assert {:ok, "pt-other"} = SecretBox.decrypt(other_blob)
++      assert :ok = Nebu.Web.SecretBox.validate_keyring!()
++    end
++
+     @tag ac: "AC7"
+     test "the current secret is normalised identically on the encrypt side (padded env == trimmed app env)" do
+       use_env_secret("  " <> @current <> "\n")

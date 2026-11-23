@@ -565,8 +565,8 @@ defmodule Nebu.OAuth.Account do
     binding = AccountStore.random_token()
     source_key = SourceKey.for_conn(conn)
 
-    with {:idp, {:ok, idp}} <- {:idp, Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: nil})},
-         {:encrypt, {:ok, verifier_enc}} <- {:encrypt, encrypt(idp.verifier)},
+    with {:idp, {:ok, idp}} <- {:idp, idp_location(conn, state)},
+         {:encrypt, {:ok, verifier_enc}} <- {:encrypt, encrypt(idp.verifier, verifier_aad(state_hash))},
          {:insert, :ok} <-
            {:insert,
             AccountStore.insert_login_request(%{
@@ -594,6 +594,10 @@ defmodule Nebu.OAuth.Account do
         Logger.warning("OAuth account: IdP unavailable reason=#{log_reason(reason)}")
         unavailable(conn)
 
+      {:idp, :error} ->
+        Logger.error("OAuth account: IdP resolution raised (a missing internal secret is one possible cause)")
+        unavailable(conn)
+
       {:encrypt, :error} ->
         Logger.error("OAuth account: cannot encrypt the IdP verifier (no internal secret?)")
         unavailable(conn)
@@ -606,6 +610,21 @@ defmodule Nebu.OAuth.Account do
         Logger.error("OAuth account: could not persist the login request: #{log_reason(reason)}")
         unavailable(conn)
     end
+  end
+
+  # The IdP client secret is read through SecretBox, which fails closed (raises) without an internal secret
+  # (Trap 9): never a 500, and never an IdP request with an empty secret => `:error` => `unavailable`.
+  # Only the exception type is logged (never the message).
+  defp idp_location(conn, state) do
+    Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: nil})
+  rescue
+    e ->
+      Logger.warning("OAuth account: IdP resolution raised #{inspect(e.__struct__)}")
+      :error
+  catch
+    :exit, _reason ->
+      Logger.warning("OAuth account: IdP resolution exited")
+      :error
   end
 
   defp unavailable(conn), do: AccountPages.send_error(conn, 503, "unavailable", retry_after: @unavailable_retry_after_s)
@@ -643,7 +662,8 @@ defmodule Nebu.OAuth.Account do
     with true <- is_binary(state) and Regex.match?(@state_regex, state),
          {:ok, row} <- AccountStore.consume_login_request(state),
          :ok <- check_binding(conn, state, row.binding_hash) do
-      complete(conn, params, row)
+      # `state_hash` is the row key: the AAD of the verifier ciphertext (story oauth-modules-aad-binding)
+      complete(conn, params, Map.put(row, :state_hash, AccountStore.hash(state)))
     else
       {:error, :storage} ->
         Logger.error("OAuth account callback: login request store unavailable")
@@ -685,7 +705,7 @@ defmodule Nebu.OAuth.Account do
   end
 
   defp sign_in(conn, code, row) do
-    with {:verifier, {:ok, verifier}} <- {:verifier, decrypt(row.idp_verifier_enc)},
+    with {:verifier, {:ok, verifier}} <- {:verifier, decrypt_verifier(row.idp_verifier_enc, row.state_hash)},
          {:idp, {:ok, %{claims: claims}}} <- {:idp, Nebu.Matrix.idp_complete_login(conn, code, verifier, row.idp_nonce)},
          {:identity, {:ok, %{user_id: user_id, auth_time: idp_auth_time}}} <- {:identity, Nebu.Matrix.account_identity(claims)},
          {:fresh, {:ok, auth_time}} <- {:fresh, login_freshness(idp_auth_time, row.created_at)},
@@ -1050,18 +1070,30 @@ defmodule Nebu.OAuth.Account do
     |> send_resp(status, "")
   end
 
+  # story oauth-modules-aad-binding: the verifier ciphertext is bound to its login request (`[state_hash]`).
+  @verifier_domain "oauth_account_login_requests.idp_verifier_enc"
+
+  defp verifier_aad(state_hash), do: Nebu.Web.SecretBox.aad_for(@verifier_domain, [state_hash])
+
   # SecretBox raises without an internal secret: never a 500.
-  defp encrypt(plaintext) do
-    {:ok, Nebu.Web.SecretBox.encrypt(plaintext)}
+  defp encrypt(plaintext, aad) do
+    {:ok, Nebu.Web.SecretBox.encrypt(plaintext, aad: aad)}
   rescue
     _ -> :error
   end
 
-  defp decrypt(blob) do
-    Nebu.Web.SecretBox.decrypt(blob)
+  # Bound first; a confirmed failure falls back to the legacy (no-AAD) blob written before this story
+  # (read-compat for one release, removal condition in follow-ups.md: zero no-AAD blobs left).
+  defp decrypt_verifier(blob, state_hash) do
+    case Nebu.Web.SecretBox.decrypt(blob, aad: verifier_aad(state_hash)) do
+      {:ok, _} = ok -> ok
+      {:error, :decrypt_failed} -> legacy_decrypt_verifier(blob)
+    end
   rescue
     _ -> {:error, :decrypt_failed}
   end
+
+  defp legacy_decrypt_verifier(blob), do: Nebu.Web.SecretBox.decrypt_legacy(blob, @verifier_domain)
 
   # Never `inspect/1` a store or IdP error (may carry row data or IdP-supplied text).
   defp log_reason(%Postgrex.Error{postgres: %{code: code}}), do: "postgres #{code}"

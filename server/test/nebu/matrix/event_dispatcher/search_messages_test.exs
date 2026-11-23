@@ -75,9 +75,7 @@ defmodule Nebu.Matrix.EventDispatcher.SearchMessagesTest do
     on_exit(fn ->
       Application.delete_env(:event_dispatcher, :search_db_module)
 
-      if :ets.whereis(:search_db_test) != :undefined do
-        :ets.delete(:search_db_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:search_db_test)
     end)
 
     :ok

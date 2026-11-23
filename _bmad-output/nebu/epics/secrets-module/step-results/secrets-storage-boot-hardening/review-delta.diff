@@ -1,0 +1,359 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index bbe55dda..2887e1bf 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,8 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-18
++# [secrets-storage-boot-hardening] 2026-11-18T14:00Z ci-gate → unit (fast gate, cycle 1) 8381/8381; dev ran 157/157 integration (9 files, fresh DB); full integration deferred to 6b
++# [secrets-storage-boot-hardening] 2026-11-18T13:56Z dev-story → done (cycle 1)
++# [secrets-storage-boot-hardening] 2026-11-18T13:45Z code-review → 6 MINOR → cycle 1
+ # [secrets-storage-boot-hardening] 2026-11-18T13:43Z ci-gate → full integration 14434/14437, new=1 = RateLimitTakeAllTest load flake (13/13 alone twice, untouched), 2 pre-existing; ux-gate skipped (no admin lib change)
+ # [secrets-storage-boot-hardening] 2026-11-18T13:26Z baseline-integration → clean-ish log of oauth-modules-aad-binding (2 pre-existing + known load flakes); NOT the compliance log (it carried 8 leak failures)
+ # [secrets-storage-boot-hardening] 2026-11-18T13:26Z dev-story → done (cycle 0)
+@@ -164,6 +167,6 @@ completed:
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-18T13:43Z"
++last_updated: "2026-11-18T14:00Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-storage-boot-hardening/integration-stale b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-storage-boot-hardening/integration-stale
+new file mode 100644
+index 00000000..e69de29b
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-storage-boot-hardening/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-storage-boot-hardening/reviewed-tree.txt
+new file mode 100644
+index 00000000..8e41bd54
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-storage-boot-hardening/reviewed-tree.txt
+@@ -0,0 +1 @@
++753855d298dd07ff55eb992fbfe0ab47f0733746
+diff --git a/docs/architecture/adr/ADR-033-secrets-module.md b/docs/architecture/adr/ADR-033-secrets-module.md
+index 4aca0c7a..ec93f36d 100644
+--- a/docs/architecture/adr/ADR-033-secrets-module.md
++++ b/docs/architecture/adr/ADR-033-secrets-module.md
+@@ -206,7 +206,10 @@ Phased so no existing deployment breaks:
+    for its host. An ENV credential applies only to the environment's own target
+    (`NEBU_MEDIA_STORAGE_ENDPOINT` / `_USE_SSL`); a database version applies to a saved target
+    only if it was created at or after the last recorded target change
+-   (`media_storage_config.target_changed_at`, written with the database clock). Test Connection
++   (`media_storage_config.target_changed_at`, written with the database's `clock_timestamp()`, whereas
++   `secret_versions.created_at` is `now()`, the start of the writing transaction: a save that waited for the import's
++   row lock must record a time later than the credential the import committed, which the transaction-start `now()`
++   would not guarantee). Test Connection
+    never sends the stored credentials to a candidate that is not the stored target.
+    **Known residual:** while no target change was ever recorded (no saved endpoint), a database
+    credential set on `/admin/secrets` keeps applying after the operator changes the environment's
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 16deee31..139cc659 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -161,3 +161,8 @@ Owner decisions of this story: a token with BOTH the admin and the compliance cl
+ - LOW: a legacy credential copy that was NOT imported (the secret already has a version, ENV provides it, or the storage target changed) keeps its v1 ciphertext in `media_storage_config`; only a verified import nulls the column. Decide whether those stale copies should be nulled as well (they are never read), together with the planned column drop.
+ - INFO: the boot warning for a removed keyring counts only ACTIVE stored versions (the boot snapshot); a keyring removed while only revoked versions exist stays silent (nothing is readable anyway).
+ - INFO: the target-change race is pinned through its cause (a stale application-side read), not by two really concurrent transactions (the shared singleton row and the append-only `secret_versions` table cannot be committed by a test).
++- FIXED (code review cycle 0, MINOR 1): `target_changed_at` was written with `now()` (the save's transaction START), so a save that started before an import transaction but waited for its lock could record a time earlier than the credential the import committed meanwhile; the save now writes `clock_timestamp()` (evaluated after the lock wait). Proven by tests that compare the stored time with the transaction's frozen `now()` (the real writer, rolled back), plus a source scan; ADR-033 section 7 updated.
++- FIXED (cycle 0): the import calls `Cache.invalidate_all()` after its transaction ends (also after a rollback), so a snapshot cached from uncommitted reads is not served for the TTL.
++- INFO: a PG error in `null_copy` aborts the whole import transaction (the other credential's put rolls back as well, nothing is imported, the next boot retries). Accepted, self-healing; a savepoint per credential would isolate it.
++- INFO: SQL `lower(btrim(..))` (locale lower, spaces only) vs Elixir `String.trim |> downcase(:ascii)` in `same_target?/2` differ only for non-ASCII or tab/newline endpoints, which `validate_endpoint_field` rejects; the parity is an assumption.
++- INFO: `@audit_target_type "secret"` in `Nebu.Secrets.Boot` duplicates the target type of `Nebu.Secrets`; the test that a genuine Boot row dedups pins the pair (drift would fail it).
+diff --git a/server/lib/nebu/media/storage_config.ex b/server/lib/nebu/media/storage_config.ex
+index 0d33bea6..e1fc4531 100644
+--- a/server/lib/nebu/media/storage_config.ex
++++ b/server/lib/nebu/media/storage_config.ex
+@@ -34,7 +34,11 @@ defmodule Nebu.Media.StorageConfig do
+       gets them;
+     * Test Connection never sends the stored credentials to a candidate that is not the stored target.
+ 
+-  `target_changed_at` is written with the database clock (`now()`), the same clock as `secret_versions.created_at`.
++  `target_changed_at` is written with the database clock `clock_timestamp()` (the wall clock at the moment the save
++  statement holds the row lock), `secret_versions.created_at` is `now()` (the start of the writing transaction), both
++  from the database's clock. `now()` would be wrong for the save: a save that starts before an import transaction, but
++  waits for its row lock, would record a time EARLIER than the credential the import committed meanwhile, and that
++  old-target credential would count as bound to the new target.
+ 
+   Known residual (documented, not a defect, see ADR-033 section 7.3 and `docs/stories/secrets-module/follow-ups.md`): a
+   DATABASE credential is bound to a RECORDED target change only. While the row has no endpoint (no admin save has ever
+@@ -184,7 +188,9 @@ defmodule Nebu.Media.StorageConfig do
+   - `Application.get_env(:nebu_http, :media_storage_config_writer)` — arity-2
+     fun `fn columns, set_at -> :ok | {:error, term()} end`, where `columns`
+     is a STRING-keyed map containing ONLY the columns that changed for this
+-    `upsert/1` call (plus `"target_changed_at"` for a changed target). Defaults to a real
++    `upsert/1` call (plus `"target_changed_at"` for a changed target, a value only test seams use). The default
++    writer IGNORES `"target_changed_at"`: it decides the target change itself, in SQL, against the stored row of the
++    same statement, and writes `clock_timestamp()`. Defaults to a real
+     `INSERT ... ON CONFLICT (id) DO UPDATE` with a partial `SET` clause when unset.
+   - `Application.get_env(:nebu_http, :media_storage_env_reader)` — 0-arity
+     fun returning a STRING-keyed map standing in for the `NEBU_MEDIA_STORAGE_*`/
+@@ -469,9 +475,11 @@ defmodule Nebu.Media.StorageConfig do
+   `access_key` or `secret_key` (any value) is `{:error, :use_secrets_module}`, nothing written or audited
+   (they are the secrets `media.storage.*` of `Nebu.Secrets`, managed on `/admin/secrets`, which audits their
+   changes). A save that changes `endpoint` or `use_ssl` versus the effective value also writes
+-  `target_changed_at` (now, UTC) in the same statement, which unbinds the database credentials created before
+-  it (see the moduledoc); the row being written is read fresh for this, `{:error, :storage_config_unavailable}`
+-  when it cannot be read. An `endpoint` the operational parser rejects is `{:error, :invalid_endpoint}`. On
++  `target_changed_at` in the same statement, which unbinds the database credentials created before
++  it (see the moduledoc). The default writer decides that change in SQL against the stored row (a `CASE` inside the
++  `INSERT ... ON CONFLICT DO UPDATE`, value `clock_timestamp()`); the fresh read of the row here only gates
++  `{:error, :storage_config_unavailable}` (it cannot be read) and feeds the audit `changed_fields`, and a test writer
++  seam receives its result as `"target_changed_at"`. An `endpoint` the operational parser rejects is `{:error, :invalid_endpoint}`. On
+   success, writes a `media_storage_config_updated` audit-log entry with
+   `changed_fields` naming ONLY the fields whose submitted value differs from the
+   row as it was before the write (every submitted field when there was no row) — never their values (AC9) — then
+@@ -1297,11 +1305,16 @@ defmodule Nebu.Media.StorageConfig do
+   # bug run secrets-storage-boot-hardening): whatever the caller's map carries (the writer seam's `DateTime`, decided
+   # by `upsert/2` from an earlier unlocked read) is ignored. When the save touches `endpoint` or `use_ssl`, the same
+   # `INSERT ... ON CONFLICT DO UPDATE` compares the STORED row (the row version this statement locks and updates) with
+-  # the new value and writes `now()` only when the effective target really changes (a NULL column stands for the
++  # the new value and writes the time only when the effective target really changes (a NULL column stands for the
+   # environment's / default value, bound as a parameter); otherwise the stored value stays. So a concurrent save or
+-  # the legacy import can never leave `target_changed_at` NULL after the target changed. It is written with the
+-  # DATABASE clock (`now()`), the same clock as `secret_versions.created_at` (DEFAULT `now()`), so both sides of the
+-  # AC9 comparison use one clock.
++  # the legacy import can never leave `target_changed_at` NULL after the target changed.
++  #
++  # The time is `clock_timestamp()`, NOT `now()` (code review MINOR 1, cycle 0): `now()` is the START of the save's
++  # transaction. A save that starts at T0, then waits for the row lock (`FOR SHARE` of the import, which started at
++  # T1 > T0 and put its credential with `created_at = now() = T1`), would commit `target_changed_at = T0 < T1`, and
++  # the AC9 check (`created_at >= target_changed_at`) would treat the OLD-target credential as bound to the NEW
++  # target. `clock_timestamp()` in the `CASE` / insert value is evaluated when the statement has the row lock, i.e.
++  # after the import committed, so it is later than that `created_at`.
+   defp default_writer(columns, set_at) do
+     pairs = columns |> Map.delete("target_changed_at") |> Map.to_list() |> Kernel.++([{"set_at", set_at}])
+ 
+@@ -1381,10 +1394,10 @@ defmodule Nebu.Media.StorageConfig do
+   defp target_col(%{insert: false}, :insert), do: []
+   defp target_col(%{insert: false}, :insert_value), do: []
+   defp target_col(%{insert: true}, :insert), do: ["target_changed_at"]
+-  defp target_col(%{insert: true}, :insert_value), do: ["now()"]
++  defp target_col(%{insert: true}, :insert_value), do: ["clock_timestamp()"]
+ 
+   defp target_col(%{update: cond_sql}, :update),
+-    do: [{"target_changed_at", "CASE WHEN #{cond_sql} THEN now() ELSE media_storage_config.target_changed_at END"}]
++    do: [{"target_changed_at", "CASE WHEN #{cond_sql} THEN clock_timestamp() ELSE media_storage_config.target_changed_at END"}]
+ 
+   # ── Test Connection internals (story 11b) ────────────────────────────────
+ 
+diff --git a/server/lib/nebu/secrets/migration/storage_credentials.ex b/server/lib/nebu/secrets/migration/storage_credentials.ex
+index 81eafed7..c4097875 100644
+--- a/server/lib/nebu/secrets/migration/storage_credentials.ex
++++ b/server/lib/nebu/secrets/migration/storage_credentials.ex
+@@ -74,8 +74,10 @@ defmodule Nebu.Secrets.Migration.StorageCredentials do
+   FROM media_storage_config WHERE id = 1
+   """
+   # Inside the import transaction (which holds the advisory lock) the row is read `FOR SHARE`: a concurrent save of
+-  # `StorageConfig.upsert/2` that changes the target cannot commit between this read and the import (it waits for the
+-  # lock, then records `target_changed_at`), so the import never decides on a stale `NULL`.
++  # `StorageConfig.upsert/2` that changes the target cannot commit between this read and the import: its statement
++  # waits for the lock until the import transaction ends, then records `target_changed_at` with `clock_timestamp()`
++  # (evaluated after the lock wait, so later than the `created_at` of the credential this import put). So the import
++  # never decides on a stale `NULL`, and the credential it put stays on the right side of the target change.
+   @sql_legacy_locked """
+   SELECT access_key_encrypted, secret_key_encrypted, target_changed_at
+   FROM media_storage_config WHERE id = 1 FOR SHARE
+@@ -130,16 +132,29 @@ defmodule Nebu.Secrets.Migration.StorageCredentials do
+ 
+     case result do
+       {:ok, :done} ->
+-        :ok
++        forget_uncommitted_reads()
+ 
+       {:ok, :busy} ->
+         Logger.info("#{@log} another node is running the storage credential import, skipping")
+ 
+       {:error, _reason} ->
++        # a rolled-back transaction: the read-back verification may have cached a version that does not exist
++        forget_uncommitted_reads()
+         Logger.warning("#{@log} skipping the storage credential import (database unavailable)")
+     end
+   end
+ 
++  # `verify_imported/2` and `not_provided_by_env/1` read the Secrets store INSIDE the still uncommitted import
++  # transaction, and the Db store caches that snapshot node-wide (TTL). If the transaction does not commit, the cache
++  # would serve a version that does not exist: drop it whatever the outcome (`Cache.invalidate_all/0` never raises
++  # and also tells the other nodes).
++  defp forget_uncommitted_reads do
++    Secrets.Cache.invalidate_all()
++    :ok
++  rescue
++    _ -> :ok
++  end
++
+   defp import_all do
+     case query_legacy(@sql_legacy_locked) do
+       {:ok, nil} ->
+diff --git a/server/test/nebu/media/storage_secrets_integration_test.exs b/server/test/nebu/media/storage_secrets_integration_test.exs
+index 0805637c..d799cb3d 100644
+--- a/server/test/nebu/media/storage_secrets_integration_test.exs
++++ b/server/test/nebu/media/storage_secrets_integration_test.exs
+@@ -162,26 +162,34 @@ defmodule Nebu.Media.StorageSecretsIntegrationTest do
+     end
+ 
+     @tag ac: "ac9-1-real-writer-uses-the-database-clock"
+-    test "target_changed_at is written with the DATABASE clock (now() of the transaction), not the application's DateTime" do
++    test "target_changed_at is written with the DATABASE clock_timestamp() (taken when the statement runs), not now() and not the application's DateTime" do
+       T.put_env_scoped(:nebu_http, :media_ssrf_resolver, fn _host -> {:ok, [{93, 184, 216, 34}]} end)
+       T.delete_env_scoped(:nebu_http, :media_storage_config_loader)
+ 
+       result =
+         Nebu.Repo.transaction(fn ->
+-          # `now()` is fixed for the whole transaction: the stored value must be exactly it
++          # `now()` is fixed for the whole transaction (the start of a save that then waits for a lock): the stored
++          # value must be LATER, and bracketed by the database's own wall clock around the statement
+           %{rows: [[db_now]]} = Ecto.Adapters.SQL.query!(Nebu.Repo, "SELECT now()", [])
+           Process.sleep(50)
++          %{rows: [[before_save]]} = Ecto.Adapters.SQL.query!(Nebu.Repo, "SELECT clock_timestamp()", [])
+ 
+           assert :ok = StorageConfig.upsert(%{endpoint: "93.184.216.98:9443"}, "@admin:integration.test")
+ 
++          %{rows: [[after_save]]} = Ecto.Adapters.SQL.query!(Nebu.Repo, "SELECT clock_timestamp()", [])
++
+           %{rows: [[changed_at]]} =
+             Ecto.Adapters.SQL.query!(Nebu.Repo, "SELECT target_changed_at FROM media_storage_config WHERE id = 1", [])
+ 
+-          Nebu.Repo.rollback({:probe, db_now, changed_at})
++          Nebu.Repo.rollback({:probe, db_now, before_save, changed_at, after_save})
+         end)
+ 
+-      assert {:error, {:probe, %DateTime{} = db_now, %DateTime{} = changed_at}} = result
+-      assert DateTime.compare(changed_at, db_now) == :eq, "an application-side DateTime.utc_now() would be later than the transaction's now()"
++      assert {:error, {:probe, %DateTime{} = db_now, %DateTime{} = before_save, %DateTime{} = changed_at, %DateTime{} = after_save}} =
++               result
++
++      assert DateTime.compare(changed_at, db_now) == :gt, "now() (the transaction start) would not be later than the transaction start"
++      assert DateTime.compare(changed_at, before_save) in [:gt, :eq]
++      assert DateTime.compare(changed_at, after_save) in [:lt, :eq]
+     end
+   end
+ end
+diff --git a/server/test/nebu/secrets/storage_boot_hardening_test.exs b/server/test/nebu/secrets/storage_boot_hardening_test.exs
+index ac430c36..bbf4a35b 100644
+--- a/server/test/nebu/secrets/storage_boot_hardening_test.exs
++++ b/server/test/nebu/secrets/storage_boot_hardening_test.exs
+@@ -1,6 +1,6 @@
+ defmodule Nebu.Secrets.StorageBootHardeningTest do
+   @moduledoc """
+-  RED-phase regression tests of the bug run `secrets-storage-boot-hardening` (epic `secrets-module`),
++  Regression tests of the bug run `secrets-storage-boot-hardening` (epic `secrets-module`),
+   one `@tag ac: "item-N"` per numbered item of the bug brief.
+ 
+     * item 1 - `Boot.audit_conflicts/0` logs ONE value-free warning per boot when the keyring was removed while
+@@ -137,7 +137,8 @@ defmodule Nebu.Secrets.StorageBootHardeningTest do
+       {log, rows} = boot_logged(%{@env_var => env_value})
+ 
+       assert warning_count(log) == 1, "exactly one keyring warning per boot, got log: #{inspect(log)}"
+-      assert log =~ ~r/\[warning\]|warning/i
++      assert log =~ ~r/\[warning\][^\n]*Nebu\.Secrets\.Boot[^\n]*(keyring|root secret)/i,
++             "the keyring line must be logged at warning level, got log: #{inspect(log)}"
+       assert rows == [], "the conflict check itself stays skipped: no row"
+       refute log =~ "conflict audit failed"
+ 
+@@ -338,6 +339,56 @@ defmodule Nebu.Secrets.StorageBootHardeningTest do
+       end)
+     end
+ 
++    @tag ac: "item-3"
++    test "target_changed_at is taken when the statement runs (clock_timestamp), not at the transaction start (now)" do
++      SS.in_rollback(fn ->
++        seed_row!(@endpoint_old, false)
++        T.install_row(SS.saved_row(%{endpoint: @endpoint_old, use_ssl: false}))
++
++        # `now()` is frozen for the whole transaction: it stands for the start of a save that then waits for a lock
++        # (here the wait is a sleep) and for the `created_at` of a credential an import put with its own `now()`
++        %{rows: [[tx_start]]} = S.sql!("SELECT now()")
++        Process.sleep(50)
++
++        assert :ok = StorageConfig.upsert(%{endpoint: @endpoint_new}, "@admin:hardening.test")
++
++        assert {@endpoint_new, false, %DateTime{} = changed_at} = stored_row()
++
++        assert DateTime.compare(changed_at, tx_start) == :gt,
++               "target_changed_at must be later than the transaction start (now()), got #{inspect(changed_at)} vs #{inspect(tx_start)}"
++
++        assert DateTime.diff(changed_at, tx_start, :millisecond) >= 40
++      end)
++    end
++
++    @tag ac: "item-3"
++    test "a credential put before the target change stays unbound, one put after it is bound (created_at vs target_changed_at)" do
++      SS.in_rollback(fn ->
++        seed_row!(@endpoint_old, false)
++        T.install_row(SS.saved_row(%{endpoint: @endpoint_old, use_ssl: false}))
++
++        # the import's `put` inside a transaction that started BEFORE the save committed: created_at = now() (frozen)
++        %{rows: [[created_at]]} = S.sql!("SELECT now()")
++        Process.sleep(50)
++
++        assert :ok = StorageConfig.upsert(%{endpoint: @endpoint_new}, "@admin:hardening.test")
++        {_endpoint, _ssl, changed_at} = stored_row()
++
++        refute DateTime.compare(created_at, changed_at) in [:gt, :eq],
++               "the old-target credential (created_at) must be older than the recorded target change"
++      end)
++    end
++
++    @tag ac: "item-3"
++    test "the SQL decision writes clock_timestamp(), never now() (source scan)" do
++      code = SS.read_code!("server/lib/nebu/media/storage_config.ex")
++
++      assert code =~ "THEN clock_timestamp() ELSE media_storage_config.target_changed_at END"
++      assert code =~ ~s|do: ["clock_timestamp()"]|
++      refute code =~ ~r/THEN now\(\) ELSE media_storage_config/
++      refute code =~ ~s|do: ["now()"]|
++    end
++
+     @tag ac: "item-3"
+     test "the legacy import reads media_storage_config FOR SHARE inside its (advisory-locked) transaction (SQL scan)" do
+       code = SS.read_code!("server/lib/nebu/secrets/migration/storage_credentials.ex")
+@@ -425,6 +476,38 @@ defmodule Nebu.Secrets.StorageBootHardeningTest do
+       end)
+     end
+ 
++    @tag ac: "item-4"
++    test "a put that is refused keeps the column: nothing is nulled before the credential is stored" do
++      SS.in_rollback(fn ->
++        # an empty plaintext decrypts fine but `Secrets.put/3` refuses it (:empty_value)
++        empty = SecretBox.encrypt("")
++        seed_legacy!(empty, SecretBox.encrypt(@secret_plain))
++
++        capture_log([level: :debug], fn -> assert :ok = StorageCredentials.run() end)
++
++        assert S.versions(SS.akid_name()) == []
++        assert {^empty, nil} = legacy_columns()
++      end)
++    end
++
++    @tag ac: "item-4"
++    test "null_copy runs in the import_one with-chain after put and the read-back verification (source scan)" do
++      code = SS.read_code!("server/lib/nebu/secrets/migration/storage_credentials.ex")
++
++      assert [_, chain] = Regex.run(~r/defp import_one\(column, name, ciphertext\) when is_binary\(ciphertext\) do\s*with(.*?)\s+do\b/s, code)
++
++      steps = ["not_versioned_yet(", "not_provided_by_env(", "decrypt(", "put(", "verify_imported(", "null_copy("]
++      positions = Enum.map(steps, fn step -> {step, :binary.match(chain, step)} end)
++
++      for {step, match} <- positions, do: assert(match != :nomatch, "#{step} is missing from the with-chain")
++
++      offsets = Enum.map(positions, fn {_step, {offset, _len}} -> offset end)
++      assert offsets == Enum.sort(offsets), "the with-chain must stay put -> verify_imported -> null_copy, got #{inspect(positions)}"
++
++      # one single place nulls the copy, and it is not reachable outside the chain
++      assert length(Regex.scan(~r/null_copy\(/, code)) == 2
++    end
++
+     @tag ac: "item-4"
+     test "a NULL column means already imported: a row with NULL columns is a quiet no-op" do
+       SS.in_rollback(fn ->
+@@ -509,6 +592,10 @@ defmodule Nebu.Secrets.StorageBootHardeningTest do
+ 
+         T.delete_env_scoped(:nebu_http, :media_storage_config_loader)
+         assert %{access_key: nil, secret_key: nil} = StorageConfig.get()
++
++        # the Secrets-held pair is what the legacy read path resolves after the columns are gone
++        assert [%{source: :db, state: :set, version: 1}, %{source: :db, state: :set, version: 1}] =
++                 StorageConfig.credentials_status()
+       end)
+     end
+   end

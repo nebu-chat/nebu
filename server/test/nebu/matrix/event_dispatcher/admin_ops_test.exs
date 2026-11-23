@@ -320,9 +320,7 @@ defmodule Nebu.Matrix.EventDispatcher.AdminOpsTest do
 
   setup do
     # Create isolated ETS table for this test.
-    if :ets.info(:admin_grpc_test_db) != :undefined do
-      :ets.delete(:admin_grpc_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:admin_grpc_test_db)
 
     :ets.new(:admin_grpc_test_db, [:named_table, :public, :set])
 
@@ -340,9 +338,7 @@ defmodule Nebu.Matrix.EventDispatcher.AdminOpsTest do
       Application.delete_env(:event_dispatcher, :__admin_test_pid__)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(:admin_grpc_test_db) != :undefined do
-        :ets.delete(:admin_grpc_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:admin_grpc_test_db)
     end)
 
     :ok

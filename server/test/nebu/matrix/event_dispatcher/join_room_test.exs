@@ -421,16 +421,12 @@ defmodule Nebu.Matrix.EventDispatcher.JoinRoomTest do
   setup do
     # Create the ETS table for FakeDB (public so Room GenServer processes can
     # access it). Guard against stale tables from --watch reruns.
-    if :ets.info(:join_room_test_db) != :undefined do
-      :ets.delete(:join_room_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:join_room_test_db)
 
     :ets.new(:join_room_test_db, [:named_table, :public, :set])
 
     # Create the ETS table for FakeInviteDB.
-    if :ets.info(:join_room_test_invitations) != :undefined do
-      :ets.delete(:join_room_test_invitations)
-    end
+    Nebu.Test.Ets.delete_if_present(:join_room_test_invitations)
 
     :ets.new(:join_room_test_invitations, [:named_table, :public, :bag])
 
@@ -471,9 +467,7 @@ defmodule Nebu.Matrix.EventDispatcher.JoinRoomTest do
     end
 
     # Clear :NebuTxnDedup between tests to prevent idempotency state leakage.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       for {app, key, previous} <- snapshot do
@@ -483,17 +477,11 @@ defmodule Nebu.Matrix.EventDispatcher.JoinRoomTest do
         end
       end
 
-      if :ets.info(:join_room_test_db) != :undefined do
-        :ets.delete(:join_room_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:join_room_test_db)
 
-      if :ets.info(:join_room_test_invitations) != :undefined do
-        :ets.delete(:join_room_test_invitations)
-      end
+      Nebu.Test.Ets.delete_if_present(:join_room_test_invitations)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

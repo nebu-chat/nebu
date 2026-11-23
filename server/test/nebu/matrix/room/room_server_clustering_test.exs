@@ -112,9 +112,7 @@ defmodule Nebu.Matrix.Room.RoomServerClusteringTest do
     :ets.new(:cluster_fake_db, [:named_table, :set, :public])
 
     on_exit(fn ->
-      if :ets.whereis(:cluster_fake_db) != :undefined do
-        :ets.delete(:cluster_fake_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:cluster_fake_db)
     end)
 
     :ok

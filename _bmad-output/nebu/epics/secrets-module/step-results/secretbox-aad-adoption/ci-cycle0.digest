@@ -1,0 +1,59 @@
+EXIT=2 tests=14317 failures=6 skipped=9 time=849.4s log=_bmad-output/nebu/epics/secrets-module/step-results/secretbox-aad-adoption/ci-cycle0.log
+VS_BASELINE: new=4 fixed=0 same(pre-existing)=2 (baseline: 2 failures of 14257 tests) — only NEW failures are listed below
+FAIL 1) test migration applied (integration, catalog facts, runtime role) the stamp: pos is NULL inside the transaction and drawn from sync_global_pos_seq AFTER the commit; a rollback changes nothing (Nebu.Migration.Migration000060DeviceListChangesTest) test/nebu/migration/000060_device_list_changes_test.exs:197
+    Expected truthy, got false
+    code: assert is_integer(pos) and pos > before
+    stacktrace:
+    test/nebu/migration/000060_device_list_changes_test.exs:209: (test)
+    .....
+    08:08:47.502 [warning] OIDC: email claim absent for @atdd-oa-441859499a:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    08:08:47.502 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-441859499a:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    08:08:47.618 [warning] OIDC: email claim absent for @atdd-oa-1955c0519f:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    08:08:47.618 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-1955c0519f:test.local — ensure the IdP client grants the profile scope if display name is required
+    ....
+    08:08:47.841 [warning] OIDC: email claim absent for @atdd-oa-e11ed2c51a:test.local — ensure the IdP client grants the profile/email scopes if email is required
+FAIL 2) test POST /_matrix/client/v3/refresh: OIDC refresh-token rotation is persisted (AC4, AC6) IdP returns a NEW oidc refresh token → the stored encrypted oidc_refresh_token column changes (Nebu.Matrix.LoginRefreshTest) test/nebu/matrix/login_refresh_test.exs:950
+    ** (MatchError) no match of right hand side value:
+    {:error, :decrypt_failed}
+    code: assert {:ok, "rotated-oidc-rt-from-keycloak"} = Nebu.Web.SecretBox.decrypt(enc_after),
+    stacktrace:
+    test/nebu/matrix/login_refresh_test.exs:981: (test)
+    .
+    08:13:23.311 [warning] OAuth.Config: unexpected error reading server_config: ArgumentError
+    .....
+    08:13:23.620 [warning] OAuth.Config: unexpected error reading server_config: ArgumentError
+    .......
+    08:13:24.081 [warning] OAuth.Config: unexpected error reading server_config: ArgumentError
+    08:13:24.081 [warning] OAuth.Config: unexpected error reading server_config: ArgumentError
+FAIL 4) test AC1: worker extends the session in place a provider-rotated OIDC refresh token is stored in place (encrypted), tokens unchanged (Nebu.Matrix.Session.RefreshSemanticsTest) test/nebu/matrix/session/refresh_semantics_test.exs:428
+    match (=) failed
+    code:  assert {:ok, "oidc-rt-ROTATED-by-idp"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token)
+    left:  {:ok, "oidc-rt-ROTATED-by-idp"}
+    right: {:error, :decrypt_failed}
+    stacktrace:
+    test/nebu/matrix/session/refresh_semantics_test.exs:439: (test)
+    08:15:42.213 [warning] OIDC: email claim absent for @sem41a1c5e01d76:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    08:15:42.213 [warning] OIDC: preferred_username/name claim absent for @sem41a1c5e01d76:test.local — ensure the IdP client grants the profile scope if display name is required
+    08:15:42.216 [warning] matrix session refresh: consumed refresh token reused, invalidating device session
+    ..
+    08:15:42.294 [warning] OIDC: email claim absent for @sem63acd2bb1bef:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    08:15:42.294 [warning] OIDC: preferred_username/name claim absent for @sem63acd2bb1bef:test.local — ensure the IdP client grants the profile scope if display name is required
+FAIL 5) test review cycle 1 M3: worker losing the race against a client /refresh stores the provider-rotated OIDC RT on the active row (Nebu.Matrix.Session.RefreshSemanticsTest) test/nebu/matrix/session/refresh_semantics_test.exs:1079
+    match (=) failed
+    code:  assert {:ok, "rotated-oidc-rt-m3"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token)
+    left:  {:ok, "rotated-oidc-rt-m3"}
+    right: {:error, :decrypt_failed}
+    stacktrace:
+    test/nebu/matrix/session/refresh_semantics_test.exs:1106: (test)
+    .
+    08:15:43.757 [warning] OIDC: email claim absent for @sem10cab707ea18:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    08:15:43.757 [warning] OIDC: preferred_username/name claim absent for @sem10cab707ea18:test.local — ensure the IdP client grants the profile scope if display name is required
+    ..
+    08:15:43.834 [warning] matrix session refresh: transient failure re-validating with IdP, session left intact
+    08:15:43.835 [warning] matrix session refresh: transient failure re-validating with IdP, session left intact
+WARNINGS: 6
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ (delta_crdt 0.6.5) lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ (delta_crdt 0.6.5) lib/delta_crdt/aw_lww_map.ex:31:14: DeltaCrdt.AWLWWMap.Dots.next_dot
+  a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update: @ 
+done

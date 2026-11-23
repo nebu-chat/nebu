@@ -133,7 +133,7 @@ defmodule Nebu.Matrix.Room.ModerationUnitTest do
   # ─── setup / helpers ─────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
 
     prior_db = Application.fetch_env(:room_manager, :db_module)
@@ -149,7 +149,7 @@ defmodule Nebu.Matrix.Room.ModerationUnitTest do
     on_exit(fn ->
       restore(:room_manager, :db_module, prior_db)
       restore(:event_dispatcher, :server_name, prior_server)
-      if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+      Nebu.Test.Ets.delete_if_present(@table)
     end)
 
     :ok

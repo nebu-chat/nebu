@@ -259,6 +259,10 @@ defmodule Nebu.Web.RoomTagsTest do
   end
 
   setup do
+    # the limiter is ENABLED in the test runner and every Plug.Test conn shares the peer 127.0.0.1 (IP keyed /sync tier): empty the
+    # buckets a frozen-clock suite left behind (they never refill under the real clock) and put every seam back afterwards
+    Nebu.OAuth.TestSupport.isolate_rate_limits!()
+
     priv = setup_oidc_keys()
     {uid, token} = new_user(priv, "tags")
     room = create_room(token, "tags-room")

@@ -55,11 +55,11 @@ defmodule Nebu.Web.TokenDenylistTest do
   end
 
   setup do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
     clear_db_rows()
 
     on_exit(fn ->
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
       clear_db_rows()
     end)
 

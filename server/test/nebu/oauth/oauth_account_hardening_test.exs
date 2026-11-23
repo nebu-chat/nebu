@@ -577,7 +577,7 @@ defmodule Nebu.OAuth.OAuthAccountHardeningTest do
     test "the IdP PKCE verifier is stored encrypted and matches the sent challenge; no plaintext csrf stored", %{priv: priv} do
       flow = T.account_start!()
       %{rows: [[enc]]} = T.sql!("SELECT idp_verifier_enc FROM oauth_account_login_requests WHERE state_hash = $1", [T.sha256_hex(flow.state)])
-      assert {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc)
+      assert {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc, aad: T.account_verifier_aad(flow.state))
       refute enc == verifier
       assert Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false) == flow.idp["code_challenge"]
 

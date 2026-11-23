@@ -86,11 +86,11 @@ defmodule Nebu.Matrix.Session.PgStoreTest do
 
   setup do
     # Create fresh fake PG table for sync_tokens
-    if :ets.whereis(:pg_store_test) != :undefined, do: :ets.delete(:pg_store_test)
+    Nebu.Test.Ets.delete_if_present(:pg_store_test)
     :ets.new(:pg_store_test, [:named_table, :set, :public])
 
     # Create fresh fake PG table for sessions (used in invalidate_session tests)
-    if :ets.whereis(:pg_sessions_test) != :undefined, do: :ets.delete(:pg_sessions_test)
+    Nebu.Test.Ets.delete_if_present(:pg_sessions_test)
     :ets.new(:pg_sessions_test, [:named_table, :set, :public])
 
     # Ensure :NebuSessions ETS table exists for EtsStore interaction
@@ -106,12 +106,10 @@ defmodule Nebu.Matrix.Session.PgStoreTest do
       Application.delete_env(:session_manager, :pg_store_module)
       Application.delete_env(:session_manager, :repo_module)
 
-      if :ets.whereis(:pg_store_test) != :undefined, do: :ets.delete(:pg_store_test)
-      if :ets.whereis(:pg_sessions_test) != :undefined, do: :ets.delete(:pg_sessions_test)
+      Nebu.Test.Ets.delete_if_present(:pg_store_test)
+      Nebu.Test.Ets.delete_if_present(:pg_sessions_test)
 
-      if :ets.whereis(:NebuSessions) != :undefined do
-        :ets.delete_all_objects(:NebuSessions)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuSessions)
     end)
 
     :ok

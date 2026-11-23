@@ -238,6 +238,15 @@ test-integration-ci: setup
 ## bugfix integration-test-flakes-fix (J): RegressionSyncLoadTest (200 /sync clients, median delivery latency <= 150 ms) and the MemberSliceGate throughput
 ## check assert hardware-dependent budgets. They are excluded from `make test-integration` / `make test-unit-elixir` / CI by `test/test_helper.exs`
 ## (`exclude: [:perf]`); this target runs exactly them (`--only perf`: include :perf, exclude everything else; do NOT add `--include integration`, it would pull in the whole integration suite). Expect a failing latency budget on a laptop with Docker Desktop.
+## bugfix test-flake-hardening-perf: the chunk also holds the PLAN / ROWS-READ tests (19 tests in 7 files of server/test/nebu/matrix: the rejoin range-scan bound, the floor bound,
+## the history-visibility / partition / state-predecessor EXPLAIN reads; `@tag :perf` on the single test). Which plan the planner picks, and so how many rows of `events` a read touches,
+## depends on the statistics the predecessor modules leave in the table, so they only mean something on an isolated DB: that is this target (fresh stack, nothing ran before). They assert the
+## two-level limits of `Nebu.Test.PerfLimits` (target = the healthy value: a read above it passes and prints a [perf] warning; limit = HARD, far below a full scan: a read above it fails)
+## instead of exact comparisons. CI does not run them: a regression of the rejoin range-scan bound is only caught here, on demand (a periodic run of this target is an owner decision).
+## ONE `mix test` invocation PER FILE (not one for all): the predecessor perf files of the same VM leave plan state in `events` (churn: the stale-statistics regime read 752 / 699 rows instead of 75-138,
+## 2 of 3 combined runs failed; each file in its own invocation: 20/20, evidence _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-perf/exp-perf-summary.txt). The loop runs every file,
+## prints a summary of the failing files at the end and exits non-zero if any file failed. The files are found by `@tag :perf` / `@moduletag :perf` under server/test (only `grep -r -l -E`: the elixir alpine image has BusyBox grep, which has NO --include; an empty list fails loudly with exit 1, never a silent green).
+## `mix test --only perf file:LINE` runs a single P test; WITHOUT `--only perf` / `--include perf` the P tests of the :integration modules are skipped silently (skip guard `Nebu.Test.PerfLimits.skip_unless_perf_run/0`, reason only with --trace).
 test-perf: setup
 	NEBU_RATE_LIMIT_DISABLED=true docker compose up -d --wait && \
 	docker run --rm -v $(PWD):/workspace -w /workspace \
@@ -248,7 +257,18 @@ test-perf: setup
 		-e NEBU_TEST_SERVER_URL=http://server:4000 \
 		-e NEBU_TEST_DEX_URL=http://dex:5556 \
 		$(ELIXIR_IMAGE) \
-		sh -c "cd server && mix local.hex --force && mix deps.get && mix test --only perf --warnings-as-errors"; \
+		sh -c 'cd server || exit 1; \
+			mix local.hex --force && mix deps.get || exit 1; \
+			files=$$(grep -rlE "^[[:space:]]*@(module)?tag :perf" test | grep "_test[.]exs$$" | sort); \
+			if [ -z "$$files" ]; then echo "test-perf: no :perf test files found"; exit 1; fi; \
+			n=$$(echo "$$files" | wc -l); echo "test-perf: $$n perf test files found"; \
+			failed=""; \
+			for f in $$files; do \
+				echo "== test-perf: $$f"; \
+				mix test --only perf --warnings-as-errors $$f || failed="$$failed $$f"; \
+			done; \
+			if [ -n "$$failed" ]; then echo "test-perf: FAILING FILES:$$failed"; exit 1; fi; \
+			echo "test-perf: all perf files green"'; \
 	ELIXIR_EXIT=$$?; \
 	docker compose down; \
 	exit $$ELIXIR_EXIT

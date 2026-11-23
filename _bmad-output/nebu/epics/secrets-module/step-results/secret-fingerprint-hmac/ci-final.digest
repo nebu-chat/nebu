@@ -1,0 +1,108 @@
+EXIT=2 tests=14351 failures=18 skipped=9 time=1102.8s log=_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/ci-final.log
+VS_BASELINE: new=16 fixed=0 same(pre-existing)=2 (baseline: 2 failures of 14257 tests) — only NEW failures are listed below
+FAIL 1) test cap on the version rows of a user, soft-delete markers included (seam :nebu, :room_keys_max_version_rows_per_user) the DEFAULT cap is 1000 rows: 1000 create / delete rounds are accepted, the 1001st create is 403 M_FORBIDDEN (Nebu.Matrix.RoomKeysBudgetHttpTest) test/nebu/matrix/room_keys_budget_http_test.exs:392
+    Assertion with == failed
+    code:  assert RK.delete_version(u.at, v).status == 200
+    left:  401
+    right: 200
+    stacktrace:
+    test/nebu/matrix/room_keys_budget_http_test.exs:398: anonymous fn/3 in Nebu.Matrix.RoomKeysBudgetHttpTest."test cap on the version rows of a user, soft-delete markers included (seam :nebu, :room_keys_
+    (elixir 1.19.6) lib/enum.ex:4562: Enum.reduce_range/5
+    test/nebu/matrix/room_keys_budget_http_test.exs:396: (test)
+    12:15:51.893 [warning] OIDC: email claim absent for @atdd-oa-968f71c9d1:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:15:51.893 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-968f71c9d1:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:15:51.996 [warning] OIDC: email claim absent for @atdd-oa-fdf08e32a7:test.local — ensure the IdP client grants the profile/email scopes if email is required
+FAIL 2) test exactly once under races four concurrent syncs with the SAME token: every answer is 200, none loses or invents a message (Nebu.Matrix.ToDeviceConcurrencyTest) test/nebu/matrix/to_device_concurrency_test.exs:108
+    Assertion with in failed
+    code:  assert ns(TD.json(c)) in [[], [1, 2, 3]]
+    left:  [1, 3]
+    right: [[], [1, 2, 3]]
+    stacktrace:
+    test/nebu/matrix/to_device_concurrency_test.exs:119: anonymous fn/2 in Nebu.Matrix.ToDeviceConcurrencyTest."test exactly once under races four concurrent syncs with the SAME token: every answer is 200
+    (elixir 1.19.6) lib/enum.ex:2520: Enum."-reduce/3-lists^foldl/2-0-"/3
+    test/nebu/matrix/to_device_concurrency_test.exs:115: (test)
+    12:18:48.735 [warning] OIDC: email claim absent for @atdd-oa-b302c1eee7:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:18:48.735 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-b302c1eee7:test.local — ensure the IdP client grants the profile scope if display name is required
+    12:18:48.750 [warning] OIDC: email claim absent for @atdd-oa-c80179778c:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:18:48.750 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-c80179778c:test.local — ensure the IdP client grants the profile scope if display name is required
+FAIL 3) test AC5 (d) - the per-invitee cap invitee cap 2: D and E invite B; F's createRoom with [G, B] is the exact 403 and creates nothing (G gets no row either); F's POST /invite of B is the same 403 (Nebu.Matrix.MembershipWriteLimitsHttpTest) test/nebu/matrix/membership_write_limits_http_test.exs:651
+    Assertion with == failed
+    code:  assert footprint(f.uid, [g, b.uid]) == before
+    left:  {[[0]], [[0]], [[2]], [[0]], [[2]], [[6572]]}
+    right: {[[0]], [[0]], [[2]], [[0]], [[2]], [[6571]]}
+    stacktrace:
+    test/nebu/matrix/membership_write_limits_http_test.exs:663: (test)
+    12:19:24.619 [warning] OIDC: email claim absent for @atdd-oa-f2db2493f4:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:19:24.619 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-f2db2493f4:test.local — ensure the IdP client grants the profile scope if display name is required
+    12:19:24.638 [warning] OIDC: email claim absent for @atdd-oa-e8eb373453:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:19:24.638 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-e8eb373453:test.local — ensure the IdP client grants the profile scope if display name is required
+    12:19:24.656 [warning] OIDC: email claim absent for @atdd-oa-1d9aee2ccc:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:19:24.657 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-1d9aee2ccc:test.local — ensure the IdP client grants the profile scope if display name is required
+FAIL 4) test AC8 - m.room.canonical_alias in initial_state an alias that is not the one of room_alias_name (unregistered, registered to another room) is 400 M_BAD_ALIAS, no room (Nebu.Matrix.CreateRoomInputValidationHttpTest) test/nebu/matrix/create_room_input_validation_http_test.exs:391
+    unregistered: a rejected createRoom must not leave a room behind
+    code: for {label, content} <- [
+    stacktrace:
+    test/nebu/matrix/create_room_input_validation_http_test.exs:67: Nebu.Matrix.CreateRoomInputValidationHttpTest.assert_rejected/5
+    test/nebu/matrix/create_room_input_validation_http_test.exs:402: anonymous fn/4 in Nebu.Matrix.CreateRoomInputValidationHttpTest."test AC8 - m.room.canonical_alias in initial_state an alias that is no
+    (elixir 1.19.6) lib/enum.ex:2520: Enum."-reduce/3-lists^foldl/2-0-"/3
+    test/nebu/matrix/create_room_input_validation_http_test.exs:396: (test)
+    12:20:40.371 [warning] OIDC: email claim absent for @atdd-oa-c20a20ee68:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:20:40.372 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-c20a20ee68:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:20:40.396 [warning] OIDC: email claim absent for @atdd-oa-edec4fffcf:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:20:40.396 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-edec4fffcf:test.local — ensure the IdP client grants the profile scope if display name is required
+FAIL 6) test AC4 (f) - power_level_content_override an override making the levels event exactly 65 536 bytes -> 200 (stored 65 536); 65 537 -> 413; an unknown top-level key of 70 KB -> 413 (Nebu.Matrix.EventSizeLimitHttpTest) test/nebu/matrix/event_size_limit_http_test.exs:951
+    no rooms row
+    code: assert_refused_create(a, %{"power_level_content_override" => pad_override(a.uid, 65_537)}, @t_levels, baseline: baseline)
+    stacktrace:
+    test/nebu/matrix/event_size_limit_http_test.exs:820: Nebu.Matrix.EventSizeLimitHttpTest.assert_refused_create/4
+    test/nebu/matrix/event_size_limit_http_test.exs:960: (test)
+    12:22:39.548 [warning] OIDC: email claim absent for @atdd-oa-1f2cf0ea2a:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:22:39.548 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-1f2cf0ea2a:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:22:39.578 [warning] OIDC: email claim absent for @atdd-oa-b6dcb4738a:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:22:39.578 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-b6dcb4738a:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:22:39.598 [warning] OIDC: email claim absent for @atdd-oa-af354a8690:test.local — ensure the IdP client grants the profile/email scopes if email is required
+FAIL 7) test AC4 (g) - order: 5g is after the pure steps, before the DB reads an oversized entry plus a TAKEN room_alias_name is 413 (5g before 6: no alias read); plus an unknown invitee is 413 (before 7) (Nebu.Matrix.EventSizeLimitHttpTest) test/nebu/matrix/event_size_limit_http_test.exs:1010
+    no rooms row
+    code: assert_refused_create(a, %{"initial_state" => [big], "invite" => [ghost]}, @t_is_event, baseline: baseline, invitees: [ghost])
+    stacktrace:
+    test/nebu/matrix/event_size_limit_http_test.exs:820: Nebu.Matrix.EventSizeLimitHttpTest.assert_refused_create/4
+    test/nebu/matrix/event_size_limit_http_test.exs:1021: (test)
+    12:22:39.877 [warning] OIDC: email claim absent for @atdd-oa-53b140ddbf:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:22:39.877 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-53b140ddbf:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:22:39.888 [warning] OIDC: email claim absent for @atdd-oa-863fbc0646:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:22:39.888 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-863fbc0646:test.local — ensure the IdP client grants the profile scope if display name is required
+    .
+    12:22:39.926 [warning] OIDC: email claim absent for @atdd-oa-54cf11719b:test.local — ensure the IdP client grants the profile/email scopes if email is required
+FAIL 8) test AC7 (d) - A demotes B while B demotes A A (100) demotes B (60 -> 0) while B demotes C (50 -> 0): the outcome is one of the two serial orders, never B's change after A's demotion (Nebu.Matrix.PowerLevelsConcurrencyTest) test/nebu/matrix/power_levels_concurrency_test.exs:245
+    ** (exit) exited in: GenServer.call({:via, Horde.Registry, {Nebu.Matrix.Room.Registry, "!2b762c4d6ab83e2b:test.local"}}, {:join, "@atdd-oa-2c476eb557:test.local", :any}, 5000)
+    ** (EXIT) time out
+    code: for round <- 1..@rounds do
+    stacktrace:
+    (elixir 1.19.6) lib/gen_server.ex:1142: GenServer.call/3
+    (nebu 0.1.0) lib/nebu/matrix/event_dispatcher/server.ex:570: Nebu.Matrix.EventDispatcher.Server.do_create_room/3
+    (nebu 0.1.0) lib/nebu/matrix/event_dispatcher/server.ex:409: Nebu.Matrix.EventDispatcher.Server.create_room/2
+    (nebu 0.1.0) lib/nebu/matrix/http.ex:56: Nebu.Matrix.Http.call_core/1
+    (nebu 0.1.0) lib/nebu/web/router/protected.ex:1655: Nebu.Web.Router.Protected.create_room_request/3
+    (nebu 0.1.0) deps/plug/lib/plug/router.ex:263: anonymous fn/4 in Nebu.Web.Router.Protected.dispatch/2
+    (telemetry 1.4.2) /workspace/server/deps/telemetry/src/telemetry.erl:359: :telemetry.span/3
+    (nebu 0.1.0) deps/plug/lib/plug/router.ex:259: Nebu.Web.Router.Protected.dispatch/2
+FAIL 10) test AC3 — pool health: more waiters than pool connections must not brown out the node 12 parallel refreshes + /syncs of the held client (> pool size 10): an unrelated request still answers, all waiters end bounded, all connections return (Nebu.OAuth.OAuthRevokeLockBoundsTest) test/nebu/oauth/oauth_revoke_lock_bounds_test.exs:384
+    no backend is left in a transaction or a lock wait
+    code: assert stuck == 0, "no backend is left in a transaction or a lock wait"
+    stacktrace:
+    test/nebu/oauth/oauth_revoke_lock_bounds_test.exs:446: (test)
+    12:25:39.279 [warning] oauth session refresh: IdP refresh lease claim timed out on a locked device row, session left intact
+    .
+    12:25:39.607 [warning] OIDC: email claim absent for @atdd-oa-edde17e91f:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:25:39.607 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-edde17e91f:test.local — ensure the IdP client grants the profile scope if display name is required
+    12:25:39.610 [warning] OIDC: email claim absent for @atdd-oa-7cba589193:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:25:39.610 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-7cba589193:test.local — ensure the IdP client grants the profile scope if display name is required
+    12:25:39.610 [warning] OIDC: email claim absent for @atdd-oa-ca2602e3f5:test.local — ensure the IdP client grants the profile/email scopes if email is required
+    12:25:39.610 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-ca2602e3f5:test.local — ensure the IdP client grants the profile scope if display name is required
+... 8 more failures (see log)
+done

@@ -48,3 +48,74 @@
   <.reauth_hint id="role-mapping-reauth-hint" reauth={@reauth} class="text-sm text-base-content/70" />
   <.reauth_control reauth={@reauth} class="btn btn-primary self-start" describedby="role-mapping-lockout-hint role-mapping-reauth-hint">Save</.reauth_control>
 </form>
+
+<h2 id="compliance-claim-heading" class="text-heading font-semibold mt-10 mb-2">Compliance login</h2>
+<p class="text-text-secondary mb-4">
+  Compliance officers sign in to the admin UI with their own claim and reach the Secrets pages only (history, revoke), never a setting. The claim is the
+  path in the sign-in token and the value that must appear there. A person whose token holds both the admin and the compliance value is refused at sign-in.
+  There is no fallback: without a claim path the compliance claim never matches. Save an empty value to disable compliance login.
+</p>
+
+<p id="compliance-state" data-role="compliance-state" class="text-sm mb-4">
+  <%= if @compliance do %>
+    Compliance login is enabled: claim path <code>{elem(@compliance, 0)}</code>, value <code>{elem(@compliance, 1)}</code>.
+  <% else %>
+    Compliance login is disabled: no compliance officer can sign in to the admin UI.
+  <% end %>
+</p>
+
+<%!-- the result of a compliance save is shown next to the compliance form (own flash keys), the admin form's one stays above the admin form --%>
+<p :if={Phoenix.Flash.get(@flash, :compliance_info)} id="compliance-flash" tabindex="-1" class="alert alert-success mb-4" role="status">
+  {Phoenix.Flash.get(@flash, :compliance_info)}
+</p>
+<p :if={Phoenix.Flash.get(@flash, :compliance_error)} id="compliance-flash-error" tabindex="-1" class="alert alert-error mb-4" role="alert">
+  {Phoenix.Flash.get(@flash, :compliance_error)}
+</p>
+
+<form method="post" action="/admin/config/role-mapping/compliance" aria-labelledby="compliance-claim-heading" class="max-w-md flex flex-col gap-4">
+  <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+  <input type="hidden" name="_click_proof" value="" data-click-proof />
+  <div>
+    <label for="compliance_group_claim_path" class="block text-sm mb-1">Compliance claim path</label>
+    <input
+      id="compliance_group_claim_path"
+      name="compliance_group_claim_path"
+      value={@compliance_path}
+      class="input input-bordered w-full"
+      aria-describedby={if @compliance_errors["compliance_group_claim_path"], do: "compliance-path-hint compliance-path-error", else: "compliance-path-hint"}
+      aria-invalid={if @compliance_errors["compliance_group_claim_path"], do: "true"}
+      autofocus={@compliance_errors["compliance_group_claim_path"] != nil}
+    />
+    <p id="compliance-path-hint" class="text-sm text-base-content/70 mt-1">A dot-path, for example groups or realm_access.roles.</p>
+    <p :if={@compliance_errors["compliance_group_claim_path"]} id="compliance-path-error" role="alert" data-field="compliance_group_claim_path" class="text-error text-sm mt-1">
+      {@compliance_errors["compliance_group_claim_path"]}
+    </p>
+  </div>
+  <div>
+    <label for="compliance_group_claim" class="block text-sm mb-1">Compliance group value</label>
+    <input
+      id="compliance_group_claim"
+      name="compliance_group_claim"
+      value={@compliance_value}
+      class="input input-bordered w-full"
+      aria-describedby={if @compliance_errors["compliance_group_claim"], do: "compliance-value-hint compliance-claim-warning compliance-value-error", else: "compliance-value-hint compliance-claim-warning"}
+      aria-invalid={if @compliance_errors["compliance_group_claim"], do: "true"}
+      autofocus={@compliance_errors["compliance_group_claim"] != nil and @compliance_errors["compliance_group_claim_path"] == nil}
+    />
+    <p id="compliance-value-hint" class="text-sm text-base-content/70 mt-1">Leave empty and save to disable compliance login.</p>
+    <p :if={@compliance_errors["compliance_group_claim"]} id="compliance-value-error" role="alert" data-field="compliance_group_claim" class="text-error text-sm mt-1">
+      {@compliance_errors["compliance_group_claim"]}
+      <a :if={@compliance_reauth_link} href={@reauth.href} class="link">Sign in again, then enter the values once more</a>
+    </p>
+  </div>
+  <p id="compliance-lockout-hint" class="alert alert-warning text-sm">
+    The value must not be in your own sign-in token (it would make you a user with both claims, who is refused at sign-in) and must not be the admin value.
+    A value that is too broad makes everybody a compliance officer. A compliance session can read the Secrets history and revoke a version, it can never set a value or change a setting.
+  </p>
+  <p id="compliance-claim-warning" data-role="compliance-claim-warning" class="alert alert-warning text-sm">
+    Anyone whose sign-in token contains this value together with the admin value is refused at the next sign-in, and the check of this save covers
+    only your own token. Choose a group claim managed by your identity provider, not a user-editable field.
+  </p>
+  <.reauth_hint id="compliance-reauth-hint" reauth={@reauth} class="text-sm text-base-content/70" />
+  <.reauth_control reauth={@reauth} class="btn btn-primary self-start" describedby="compliance-lockout-hint compliance-claim-warning compliance-reauth-hint" link_text="Sign in again to save the compliance claim">Save compliance claim</.reauth_control>
+</form>

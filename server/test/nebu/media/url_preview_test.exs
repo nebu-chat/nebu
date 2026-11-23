@@ -157,10 +157,10 @@ defmodule Nebu.Web.UrlPreviewTest do
     Application.put_env(:nebu_http, :rate_limit_clock_fn, fn -> 1_000_000 end)
 
     # Start from a clean bucket so the burst count is exact.
-    if :ets.whereis(@rl_table) != :undefined, do: :ets.delete_all_objects(@rl_table)
+    Nebu.Test.Ets.clear_if_present(@rl_table)
 
     on_exit(fn ->
-      if :ets.whereis(@rl_table) != :undefined, do: :ets.delete_all_objects(@rl_table)
+      Nebu.Test.Ets.clear_if_present(@rl_table)
 
       case prev_clock do
         nil -> Application.delete_env(:nebu_http, :rate_limit_clock_fn)

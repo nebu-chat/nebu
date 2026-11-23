@@ -308,7 +308,8 @@ defmodule Nebu.Web.DeviceKeysTest do
             refresh_token: Nebu.Matrix.Session.MatrixSessionStore.generate_opaque_token(),
             user_id: uid,
             device_id: device_id,
-            expires_at: DateTime.add(DateTime.utc_now(), 3600, :second)
+            # outside the RefreshWorker's candidate window (bug test-flake-hardening-rw)
+            expires_at: Nebu.OAuth.TestSupport.default_session_expires_at()
           })
 
         conn = call(:get, "/_matrix/client/v3/account/whoami", nil, auth(at))

@@ -1,0 +1,3 @@
+combined (7 files, one mix invocation), fresh volume each: run1 19/20 (stale/custom 752 rows), run2 19/20 (699 rows), run3 20/20
+db file alone, fresh volume x2 and used volume x8 (autovacuum on and off): 10/10 every time, identical rows (75/134/138)
+each of the 7 files in its own invocation, one fresh volume: 20/20

@@ -1,0 +1,10 @@
+fix(secrets-module): OAuth authorize / account login never 500 without a SecretBox key; stale signing-key blob test (oauth-secretbox-baseline-fix)
+
+The two failures carried as "baseline" through the epic were consequences of SecretBox v2.
+
+- AC6/D19 (real regression): SecretBox v2 raises on a missing root secret before parsing, so decrypting the IdP client secret inside Nebu.Matrix.idp_authorize_location/2 escaped the authorize chain as HTTP 500 (on main a non-decodable blob returned "" without touching the key). Nebu.OAuth.Authorize now wraps the IdP step (rescue + exit; only the exception struct is logged) and answers with the server_error redirect. Nebu.OAuth.Account.start_login/4 had the same gap and now answers with the 503 unavailable page; new regression test, red on the old code. SecretBox and SsoLogin unchanged (fail closed, no IdP request with an empty client secret).
+- AC13/T18 (stale test): the signing-key blob is "v2.<kid>.<hex>", the regex expected pure hex.
+
+Verified in the container: both original tests and test/nebu/oauth green (3111 passed); full suite 14524/14525, the one failure (MembershipStateHttpTest AC4, /members 503 under load) passes alone twice. Code review MINOR (bare rescue) fixed in cycle 1, delta review CLEAN; Kassandra CLEAN.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

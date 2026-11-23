@@ -1,0 +1,11 @@
+fix(secrets-module): the revoke dialog's "Revoke and deactivate" is a contrast-safe outline next to the solid "Confirm revoke" (secrets-revoke-dialog-hierarchy)
+
+UX advisory of the previous run: two solid red buttons side by side gave the normal and the heavier revoke the same weight. Owner decision: the deactivate button becomes an outline variant.
+
+- secrets_live.ex: `#revoke-confirm-deactivate` uses `btn btn-outline border-error text-status-error-text hover:bg-error hover:text-error-content hover:border-error` (text #fca5a5 on the dialog's #1f2937 = 7.73:1, border 3.9:1 >= 3:1, hover black on #ef4444 = 5.58:1; the pattern of logs_live/trace_map.ex). It must NOT carry `btn-error`: `.btn-outline.btn-error` outranks the utility text class and brought back the 3.9:1 failure (found by the axe step on the first attempt).
+- secrets_live_test.exs: source contract for both buttons (deactivate: outline + the classes above, no btn-error; confirm: solid btn-error, no outline).
+- e2e: the revoke scenario runs the axe check with the dialog open (both buttons visible).
+
+Verified in the container after a fresh image build: 10/10 scoped Playwright scenarios, secrets_live_test + secrets_controller_test 69 passed. UX gate CLEAN (hierarchy advisory: the heavier action looks weaker at rest, mitigated by border, label and dialog text), code review CLEAN, Kassandra CLEAN.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

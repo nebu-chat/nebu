@@ -141,7 +141,7 @@ defmodule Nebu.Matrix.EventDispatcher.SetRoomStateTest do
 
   setup do
     for tab <- [:set_room_state_reg, :set_room_state_db] do
-      if :ets.info(tab) != :undefined, do: :ets.delete(tab)
+      Nebu.Test.Ets.delete_if_present(tab)
       :ets.new(tab, [:named_table, :public, :set])
     end
 
@@ -182,7 +182,7 @@ defmodule Nebu.Matrix.EventDispatcher.SetRoomStateTest do
       end
 
       for tab <- [:set_room_state_reg, :set_room_state_db] do
-        if :ets.info(tab) != :undefined, do: :ets.delete(tab)
+        Nebu.Test.Ets.delete_if_present(tab)
       end
     end)
 

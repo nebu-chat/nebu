@@ -91,7 +91,7 @@ defmodule Nebu.Matrix.Room.PowerLevelsFixCycle1UnitTest do
   end
 
   setup do
-    if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
 
     priors = for {app, key} <- [{:room_manager, :db_module}, {:event_dispatcher, :server_name}, {:compliance, :audit_writer}], do: {app, key, Application.fetch_env(app, key)}
@@ -112,7 +112,7 @@ defmodule Nebu.Matrix.Room.PowerLevelsFixCycle1UnitTest do
       end
 
       Application.delete_env(:nebu, :pl_fix_cycle1_audit_test)
-      if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+      Nebu.Test.Ets.delete_if_present(@table)
     end)
 
     :ok

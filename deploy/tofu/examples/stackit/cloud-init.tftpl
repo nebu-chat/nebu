@@ -699,8 +699,8 @@ write_files:
 %{ if enable_media_gateway ~}
             # Media object storage — server serves /_matrix/media from the S3 bucket.
             NEBU_MEDIA_STORAGE_ENDPOINT: "${s3_endpoint}"
-            NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE: "/run/secrets/s3_access_key"
-            NEBU_MEDIA_STORAGE_SECRET_KEY_FILE: "/run/secrets/s3_secret_key"
+            SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID_FILE: "/run/secrets/s3_access_key"
+            SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY_FILE: "/run/secrets/s3_secret_key"
             NEBU_MEDIA_STORAGE_BUCKET: "${s3_bucket}"
             NEBU_MEDIA_STORAGE_USE_SSL: "true"
 %{ endif ~}

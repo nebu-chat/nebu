@@ -1,0 +1,114 @@
+EXIT=- tests=? (no ExUnit summary found) time=905.0s log=_bmad-output/nebu/epics/secrets-module/step-results/compliance-admin-login/ci-integration.log
+VS_BASELINE: new=32 fixed=2 same(pre-existing)=2 (baseline: None failures of None tests) — only NEW failures are listed below
+FAIL 2) test AC10: revoke writes exactly one secret_revoked row with the REVOKED version and its fingerprint (Nebu.Secrets.AuditIntegrationTest) test/nebu/secrets/secrets_audit_integration_test.exs:116
+    Assertion with == failed
+    code:  assert row.metadata == %{"name" => @plain, "version" => v, "fingerprint" => fingerprint(value)}
+    left:  %{
+    "active_version" => 1,
+    "deactivated" => false,
+    "fingerprint" => "2cde3bc9ef68241a",
+    "name" => "test.alpha.plain_key",
+    "version" => 2
+    }
+    right: %{
+    "fingerprint" => "2cde3bc9ef68241a",
+    "name" => "test.alpha.plain_key",
+FAIL 3) test AC5: roles (event handlers, not only hidden buttons) compliance sees the revoke control in the history (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:589
+    GET /admin/secrets/test.alpha.plain_key/history as compliance answered 302
+    code: {_view, html} = mount(history_path(@plain), :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:592: (test)
+    10:51:50.537 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.540 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{}
+    Pipelines: [:browser, :secrets_access]
+    10:51:50.543 [debug] MOUNT Nebu.Admin.SecretsLive
+    Parameters: %{}
+    Session: %{"_csrf_token" => "SeNsXK17Z82RF4TA1_XtXG-U", "current_user" => %{"admin" => true, "matrix_user_id" => "@admin:test.local", "role" => "admin", "sub" => "sub-admin"}}
+FAIL 4) test AC8: modal revoke dialog, focus return, labelled controls (UX gate) the revoke dialog is a real modal: hooked focus trap, overlay, inert background, trigger for the focus return (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:758
+    GET /admin/secrets/test.alpha.plain_key/history as compliance answered 302
+    code: {view, html_before} = mount(history_path(@plain), :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:761: (test)
+    10:51:50.576 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.584 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{"name" => "test.alpha.plain_key"}
+    Pipelines: [:browser, :secrets_access, :secrets_compliance]
+FAIL 5) test AC9: no secret value in the socket assigns or flash after revoke events the compliance view's assigns hold no plaintext (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:839
+    GET /admin/secrets/test.alpha.plain_key/history as compliance answered 302
+    code: {view, _} = mount(history_path(@plain), :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:842: (test)
+    10:51:50.590 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.593 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{}
+    Pipelines: [:browser, :secrets_access]
+    10:51:50.596 [debug] MOUNT Nebu.Admin.SecretsLive
+    Parameters: %{}
+    Session: %{"_csrf_token" => "NvbyQKY1dExtu68LK957mtNz", "current_user" => %{"admin" => true, "matrix_user_id" => "@admin:test.local", "role" => "admin", "sub" => "sub-admin"}}
+FAIL 6) test reveal of a non-UTF-8 value (bug reveal-non-utf8) the notice names the rule, never the value; revealed stays nil; no audit row; the view survives (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:660
+    GET /admin/secrets as compliance answered 302
+    code: {view, html} = mount("/admin/secrets", :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:663: (test)
+    10:51:50.631 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.634 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{}
+    Pipelines: [:browser, :secrets_access]
+FAIL 7) test AC2: the set control (admin) compliance sees no set control (the control is not just disabled, there is no form) (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:271
+    GET /admin/secrets as compliance answered 302
+    code: {_view, html} = mount("/admin/secrets", :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:272: (test)
+    10:51:50.639 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.641 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{}
+    Pipelines: [:browser, :secrets_access]
+    10:51:50.643 [debug] MOUNT Nebu.Admin.SecretsLive
+    Parameters: %{}
+    Session: %{"_csrf_token" => "n4JeUjohJbww63jJQq6fsooZ", "current_user" => %{"admin" => true, "matrix_user_id" => "@admin:test.local", "role" => "admin", "sub" => "sub-admin"}}
+FAIL 8) test AC6: reveal disabled (SECRETS_ALLOW_READ=false) NEGATIVE: the history page has no reveal control either (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:718
+    GET /admin/secrets/test.alpha.plain_key/history as compliance answered 302
+    code: {_view, html} = mount(history_path(@plain), :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:720: (test)
+    10:51:50.680 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.688 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{"name" => "test.alpha.plain_key"}
+    Pipelines: [:browser, :secrets_access, :secrets_compliance]
+FAIL 9) test AC4: history lists versions with creator, timestamp and revoked state, never a value or ciphertext (Nebu.Admin.SecretsLiveTest) test/nebu/admin/secrets_live_test.exs:354
+    GET /admin/secrets/test.alpha.plain_key/history as compliance answered 302
+    code: {_view, html} = mount(history_path(@plain), :compliance)
+    stacktrace:
+    test/nebu/admin/secrets_live_test.exs:102: Nebu.Admin.SecretsLiveTest.mount/2
+    test/nebu/admin/secrets_live_test.exs:360: (test)
+    10:51:50.693 [info] Nebu.Release.migrate: schema up to date at version 67
+    10:51:50.700 [debug] Processing with Nebu.Admin.SecretsLive.__live__/0
+    Parameters: %{"name" => "test.alpha.plain_key"}
+    Pipelines: [:browser, :secrets_access, :secrets_compliance]
+... 24 more failures (see log)
+WARNINGS: 13
+  the variable "discard_bits" is accessed inside size(...) of a bitstring but it was defined outside of the matc @ └─ lib/merkle_map/merkle_tree_impl.ex:54:20: MerkleMap.MerkleTreeImpl.put_leaf/3
+  the variable "levels" is accessed inside size(...) of a bitstring but it was defined outside of the match. You @ └─ lib/merkle_map/merkle_tree_impl.ex:163:27: MerkleMap.MerkleTreeImpl.do_diff_keys/3
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+  | ...
+  | 11:04:34.665 [warning] OIDC: email claim absent for @semc1005e09512a:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 11:04:34.665 [warning] OIDC: preferred_username/name claim absent for @semc1005e09512a:test.local — ensure the IdP client grants the profile scope if display name is required
+  | ..
+  | 11:04:34.731 [warning] matrix refresh worker: transient failure re-checking active status, session left intact
+  | 
+  | 11:04:34.732 [warning] OIDC: email claim absent for @semcd4374abafc4:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 11:04:34.732 [warning] OIDC: preferred_username/name claim absent for @semcd4374abafc4:test.local — ensure the IdP client grants the profile scope if display name is required
+  | ........................................................................................................................
+  | Finished in 905.0 seconds (16.9s async, 888.1s sync)
+  | 
+  | Result: 14384/14418 passed, 9 skipped, 95 excluded
+  | Failed: 34 tests

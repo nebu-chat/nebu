@@ -74,7 +74,7 @@ defmodule Nebu.OAuth.SessionLifetimeStaleRefillTest do
   defp restore(key, {:ok, value}), do: Application.put_env(:nebu_http, key, value)
   defp restore(key, :error), do: Application.delete_env(:nebu_http, key)
   defp cache_ms(ms), do: Application.put_env(:nebu_http, :oauth_config_cache_ms, ms)
-  defp clear_cache, do: if(:ets.whereis(@cache) != :undefined, do: :ets.delete_all_objects(@cache))
+  defp clear_cache, do: Nebu.Test.Ets.clear_if_present(@cache)
   defp ttl, do: SessionConfig.matrix_session_ttl_seconds()
 
   defp break_repo! do

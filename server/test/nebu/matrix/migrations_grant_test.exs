@@ -766,6 +766,77 @@ defmodule Nebu.Matrix.MigrationsGrantTest do
   end
 
   # ---------------------------------------------------------------------------
+  # AC1/AC2 — 000065: secrets + secret_versions need a NARROWER (3-verb) DML
+  # grant, no DELETE anywhere, and no sequence grant
+  #
+  # secrets-module/secrets-foundation (ADR-033 §2, ADR-031 pattern): the
+  # version ledger is append-only (a BEFORE UPDATE/DELETE/TRUNCATE trigger
+  # forbids everything except stamping revoked_at/by once), so nebu_app gets
+  # SELECT, INSERT, UPDATE — UPDATE on secret_versions is needed for the revoke
+  # transition (constrained by the trigger) and on secrets for the
+  # active_version pointer — but NEVER DELETE. Same trap as 000033: copying the
+  # 4-verb boilerplate grant would silently widen the privilege. Neither table
+  # has a SERIAL/IDENTITY column, so (unlike 000022/000032/000033) there is no
+  # sequence grant and the AC2 check below asserts its absence.
+  #
+  # If the oauth branch forces a renumber of this migration, rename every
+  # "000065" reference in this describe block, in the @down_migrations list
+  # below and in Nebu.Secrets.MigrationTest.
+  # ---------------------------------------------------------------------------
+
+  describe "AC1/AC2: 000065_secrets.up.sql grants" do
+    setup do
+      # `-- comments` stripped so a prose mention of GRANT/DELETE cannot satisfy or trip a regex
+      {:ok, sql: "000065_secrets.up.sql" |> read_migration!() |> String.replace(~r/--[^\n]*/, "")}
+    end
+
+    test "creates the secrets and secret_versions tables", %{sql: sql} do
+      assert contains_create_table?(sql),
+             "000065 must create tables (pre-condition check)"
+
+      assert String.match?(sql, ~r/CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?secrets\b/i)
+      assert String.match?(sql, ~r/CREATE\s+TABLE\s+(IF\s+NOT\s+EXISTS\s+)?secret_versions\b/i)
+    end
+
+    test "grants SELECT, INSERT, UPDATE (NOT DELETE) on secrets to nebu_app", %{sql: sql} do
+      assert String.match?(
+               sql,
+               ~r/GRANT\s+SELECT\s*,\s*INSERT\s*,\s*UPDATE\s+ON\s+secrets\s+TO\s+nebu_app/i
+             ),
+             "000065 must GRANT exactly SELECT, INSERT, UPDATE (no DELETE) on secrets to nebu_app"
+
+      refute String.match?(sql, ~r/GRANT[^;]*\bDELETE\b[^;]*\bsecrets\b/i),
+             "000065 must NOT grant DELETE on secrets to nebu_app — secrets are never deleted (ADR-033 §2)"
+    end
+
+    test "grants SELECT, INSERT, UPDATE (NOT DELETE) on secret_versions to nebu_app", %{sql: sql} do
+      assert String.match?(
+               sql,
+               ~r/GRANT\s+SELECT\s*,\s*INSERT\s*,\s*UPDATE\s+ON\s+secret_versions\s+TO\s+nebu_app/i
+             ),
+             "000065 must GRANT exactly SELECT, INSERT, UPDATE (no DELETE) on secret_versions to nebu_app"
+
+      refute String.match?(sql, ~r/GRANT[^;]*\bDELETE\b[^;]*\bsecret_versions\b/i),
+             "000065 must NOT grant DELETE on secret_versions to nebu_app — the version ledger is append-only"
+    end
+
+    test "grants no DELETE, TRUNCATE or ALL anywhere", %{sql: sql} do
+      refute String.match?(sql, ~r/GRANT[^;]*\bDELETE\b/i)
+      refute String.match?(sql, ~r/GRANT[^;]*\bTRUNCATE\b/i)
+      refute String.match?(sql, ~r/GRANT\s+ALL\b/i)
+    end
+  end
+
+  describe "AC2: 000065_secrets.up.sql has no SERIAL columns" do
+    test "000065 has no SERIAL/BIGSERIAL/IDENTITY columns so no sequence GRANT is needed" do
+      sql = read_migration!("000065_secrets.up.sql")
+
+      refute has_serial_columns?(sql),
+             "000065 must have no SERIAL/BIGSERIAL/IDENTITY columns (static consistency check)"
+    end
+  end
+
+  # ---------------------------------------------------------------------------
   # AC4 — Down migrations must NOT contain GRANT statements
   # ---------------------------------------------------------------------------
 
@@ -787,7 +858,8 @@ defmodule Nebu.Matrix.MigrationsGrantTest do
       "000030_media_admin_override_role.down.sql",
       "000031_events_content_gin_index.down.sql",
       "000032_media_scan_stats.down.sql",
-      "000033_media_alerts.down.sql"
+      "000033_media_alerts.down.sql",
+      "000065_secrets.down.sql"
     ]
 
     for filename <- @down_migrations do

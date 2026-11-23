@@ -280,14 +280,12 @@ defmodule Nebu.Web.RoomAccountDataHardeningTest do
 
     test "31st PUT within the burst window → 429 M_LIMIT_EXCEEDED (room and global share the per-user bucket)",
          %{priv: priv, uid: uid, token: t, room: room} do
-      # The integration harness sets NEBU_RATE_LIMIT_DISABLED=true: neutralize the OS env
-      # var too (restored in on_exit), like matrix_router_test.exs does.
-      prev_env = System.get_env("NEBU_RATE_LIMIT_DISABLED")
-      System.delete_env("NEBU_RATE_LIMIT_DISABLED")
+      # Shared isolation: empties the buckets on entry and on exit (the frozen-clock rows below never refill under the real
+      # clock) and restores every limiter seam incl. the OS env var, whatever this test does to them.
+      Nebu.OAuth.TestSupport.isolate_rate_limits!()
 
-      ExUnit.Callbacks.on_exit(fn ->
-        if prev_env, do: System.put_env("NEBU_RATE_LIMIT_DISABLED", prev_env)
-      end)
+      # The integration harness sets NEBU_RATE_LIMIT_DISABLED=true: neutralize the OS env var too (restored by the helper).
+      System.delete_env("NEBU_RATE_LIMIT_DISABLED")
 
       put_env_restoring(:nebu_http, :rate_limit_clock_fn, fn -> 5_000_000 end)
       put_env_restoring(:nebu_http, :rate_limit_disabled, false)

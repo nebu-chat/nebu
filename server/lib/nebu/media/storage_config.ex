@@ -7,11 +7,48 @@ defmodule Nebu.Media.StorageConfig do
 
   The S3/MinIO storage target comes from the boot-time `NEBU_MEDIA_STORAGE_*`/
   `NEBU_S3_REGION` env vars (`server/config/runtime.exs`) unless an admin saved
-  an override for it. This module holds that admin-configurable override, with
-  `access_key`/`secret_key` encrypted at rest via `Nebu.Web.SecretBox` (never a
-  second, parallel AES helper — see the story's Dev Agent Guardrails).
+  an override for it. This module holds that admin-configurable override of the
+  NON-secret target fields (endpoint, bucket, region, Use SSL, prefix template, archive bucket, IAM / STS endpoints).
   `Nebu.Media.Storage` resolves the effective target from here on every call
   (`request_target/0`), so a saved change needs no restart.
+
+  ## Credentials live in `Nebu.Secrets` (story `media-storage-consumes-secrets`)
+
+  The access key id and the secret access key are the registered secrets `media.storage.access_key_id` and
+  `media.storage.secret_access_key` (ENV `SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID[_FILE]` /
+  `SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY[_FILE]`, or a versioned database value set on `/admin/secrets`).
+  This module never stores, encrypts, reads a file for or caches a credential: every operation resolves them with
+  `Nebu.Secrets.fetch/1` and exposes the cleartext (`Nebu.Secrets.Secret.expose/1`) only where the ExAws overrides
+  are built. The two credential columns of the row are deprecated (they were imported by
+  `Nebu.Secrets.Migration.StorageCredentials`) and neither read nor written.
+
+  ### Credentials stay bound to their target (AC9)
+
+  "A signed request only ever goes out with credentials meant for its host":
+
+    * a credential from a DATABASE version applies to the stored target only if its version was created at or after
+      `media_storage_config.target_changed_at` (the time `upsert/2` last changed `endpoint` or Use SSL; `NULL`: never
+      recorded, every version applies). Setting the credentials again after a target change binds them to the new one;
+    * a credential from the ENVIRONMENT applies only to the environment's own target (`NEBU_MEDIA_STORAGE_ENDPOINT` /
+      `NEBU_MEDIA_STORAGE_USE_SSL`, compared trimmed + ASCII-downcased): a row that points to another target never
+      gets them;
+    * Test Connection never sends the stored credentials to a candidate that is not the stored target.
+
+  `target_changed_at` is written with the database clock `clock_timestamp()` (the wall clock at the moment the save
+  statement holds the row lock), `secret_versions.created_at` is `now()` (the start of the writing transaction), both
+  from the database's clock. `now()` would be wrong for the save: a save that starts before an import transaction, but
+  waits for its row lock, would record a time EARLIER than the credential the import committed meanwhile, and that
+  old-target credential would count as bound to the new target.
+
+  Known residual (documented, not a defect, see ADR-033 section 7.3 and `docs/stories/secrets-module/follow-ups.md`): a
+  DATABASE credential is bound to a RECORDED target change only. While the row has no endpoint (no admin save has ever
+  moved the target, so `target_changed_at` stays `NULL`) the target is the environment's, and a credential set on
+  `/admin/secrets` for it keeps applying after the operator changes `NEBU_MEDIA_STORAGE_ENDPOINT` / `_USE_SSL`. The
+  environment is operator-controlled; the threat this binding closes is an admin acting through the UI. Treating such a
+  version as unbound would break "seed via ENV, then manage in the portal". Also, the cache TTL (a missed `:pg`
+  broadcast) can leave a node on the previous target for up to the TTL while its Secrets cache is already fresh.
+
+  This module has no other file, key or secret input than `Nebu.Secrets`.
 
   This is a **separate** cache instance from `Nebu.Media.Config` (Story 9a) —
   its own ETS table (`:nebu_media_storage_config`), its own `:pg` group
@@ -22,25 +59,24 @@ defmodule Nebu.Media.StorageConfig do
   ## Interface
 
   - `get/0` — the merged config map (DB row > env-var fallback > compiled
-    default, per field), with `access_key`/`secret_key` **masked** (AC8).
-    Never returns a decrypted secret. The keys shown are the pair the
-    operational path would sign with (none for a half pair, undecryptable
-    keys, or another endpoint than the environment's without saved keys).
-  - `get_for_connection/0` — same merge, but `access_key`/`secret_key` are
-    the plaintext pair. No production caller (the operational path uses
-    `request_target/0`); kept for tests and diagnostics. Not exposed to any
-    LiveView/JSON-facing surface.
+    default, per field). `access_key` / `secret_key` are always `nil`: no credential (not even a masked
+    one) leaves this module in a config map; `credentials_status/0` is what the settings form shows.
+  - `get_for_connection/0` — same merge, but `access_key`/`secret_key` are the
+    `%Nebu.Secrets.Secret{}` handles of the pair `request_target/0` signs with (`nil` where that pair is unusable).
+    No production caller (the operational path uses `request_target/0`); kept for tests and diagnostics. Not
+    exposed to any LiveView/JSON-facing surface.
+  - `credentials_status/0` — one map per credential for the settings form: source, version, set / unset and whether
+    it is bound to the current target. Never a value.
   - `request_target/0` — the per-request `ExAws` overrides and the effective
     bucket / archive bucket for one operational S3 call of
     `Nebu.Media.Storage`: an error atom (no request) for a blank or invalid
-    endpoint, missing / unreadable credentials or unreadable saved settings,
+    endpoint, missing / unreadable / unbound credentials or unreadable saved settings,
     never a fallback to the boot-time config.
     `archive_bucket/0` is the effective archive bucket alone;
     `key_prefix_template/0` the effective object key prefix template (both
     read no secret).
   - `stored_target?/2` — whether an endpoint and Use SSL are the stored
-    (effective) target; the settings form words the Test Connection answer
-    with it.
+    (effective) target.
   - `describe_invalid_endpoint/1` — the admin-facing reason why an endpoint
     was refused (`{:error, :invalid_endpoint}` carries no detail).
   - `upsert/2` — `upsert(%{field => value, ...}, actor)`, a partial-update map.
@@ -48,10 +84,10 @@ defmodule Nebu.Media.StorageConfig do
     `fields` the same way `test_connection/1` does (see below) BEFORE any DB
     write — fixed post-epic per Kassandra's epic-end security review finding
     M-3 (2026-07-20): previously `endpoint` was stored verbatim with no
-    validation at all on this path. Also `{:error, :secret_required}` (a
-    changed `endpoint` / `use_ssl` without both keys), `{:error,
-    :key_pair_required}` (exactly one key mentioned) and `{:error,
-    :storage_config_unavailable}` (the row being written cannot be read).
+    validation at all on this path. A map that contains `access_key` or `secret_key` is
+    `{:error, :use_secrets_module}` (nothing written, nothing audited): credentials are managed on
+    `/admin/secrets`. A save that changes `endpoint` or `use_ssl` versus the effective value records
+    `target_changed_at`. Also `{:error, :storage_config_unavailable}` (the row being written cannot be read).
   - `persisted_target/0` — (story `11b-storage-ui-test-connection`) returns
     `{:ok, %{endpoint: ..., bucket: ...}}` when a `media_storage_config` row
     has ever been written, or `:fresh` when none has. This is the AC4
@@ -63,12 +99,14 @@ defmodule Nebu.Media.StorageConfig do
     `get/0`/`get_for_connection/0` (the `:media_storage_config_loader` seam,
     or a real `SELECT` when unset) — never touches `media_files`.
   - `test_connection/1` — (story `11b-storage-ui-test-connection`) accepts a
-    candidate map (`%{endpoint:, bucket:, region:, use_ssl:, access_key:,
-    secret_key:}`), resolves any blank secret against the currently stored
-    decrypted secret internally (never returning it to the caller), and
+    candidate map (`%{endpoint:, bucket:, region:, use_ssl:}`; it carries no credentials), attaches the
+    currently resolved credentials of the stored target internally (never returning them to the caller), and
     issues a single S3 `HEAD` against the candidate bucket root via the
     `:media_storage_test_connection_fun` test seam (falling back to a real
-    `ExAws` call). Returns `:ok` or `{:error, reason}` — never persists.
+    `ExAws` call). Returns `:ok` or `{:error, reason}` — never persists. A candidate that is not the stored
+    target gets `{:error, :target_credentials_required}` and no request. The credentials of the stored target
+    that are missing / unreadable / unbound answer `:storage_credentials_missing` /
+    `:storage_credentials_unreadable`, as `request_target/0` does.
     Rejects a candidate `endpoint` carrying an `http://`/`https://` scheme
     prefix (`{:error, :invalid_endpoint}`) BEFORE issuing any real request —
     this module's own env-var-fallback env reader and `runtime.exs`'s
@@ -104,15 +142,11 @@ defmodule Nebu.Media.StorageConfig do
 
   A named `:protected` set `:nebu_media_storage_config` with
   `read_concurrency: true`, owned by this GenServer — mirrors
-  `Nebu.Media.Config` structurally but is its own dedicated instance. Unlike
-  `Nebu.Media.Config`, the cached value NEVER holds a decrypted secret: only
-  the raw DB row (its `access_key_encrypted`/`secret_key_encrypted` columns
-  still `Nebu.Web.SecretBox` ciphertext, or `nil` if unset) and the raw
-  env-var map are cached. `access_key`/`secret_key` are decrypted via
-  `Nebu.Web.SecretBox.decrypt/1` freshly on every `get/0`/`get_for_connection/0`
-  call (see `resolved/0`) — this ETS table is `:protected`, i.e.
-  VM-globally readable by any process via `:ets.lookup/2`, so no plaintext
-  secret byte may ever sit in it at rest.
+  `Nebu.Media.Config` structurally but is its own dedicated instance. The cached value NEVER holds a
+  credential, neither a cleartext nor a `%Nebu.Secrets.Secret{}`: only the raw DB row (non-secret columns) and the
+  raw env-var map (non-secret target variables) are cached. The credentials are resolved through `Nebu.Secrets` on
+  every operation — this ETS table is `:protected`, i.e. VM-globally readable by any process via `:ets.lookup/2`,
+  so nothing secret may ever sit in it at rest.
 
   ## Cluster propagation + TTL fallback (AC7)
 
@@ -122,7 +156,7 @@ defmodule Nebu.Media.StorageConfig do
   group member. A `Process.send_after(self(), :ttl_tick, 60_000)`
   self-message loop forces a re-read every 60 seconds regardless of broadcast
   receipt, so a node that misses an invalidation (network partition) cannot
-  serve a stale endpoint/credential indefinitely.
+  serve a stale endpoint indefinitely.
 
   ## Supervision
 
@@ -149,34 +183,25 @@ defmodule Nebu.Media.StorageConfig do
     Consulted by the GenServer's DB-refresh step AND directly by
     `get/0`/`get_for_connection/0` whenever the ETS table is not yet
     populated. Defaults to a real `SELECT ... FROM media_storage_config` when
-    unset (a failed query or an unavailable Repo is an `{:error, _}`).
+    unset (a failed query or an unavailable Repo is an `{:error, _}`). The
+    row carries `"target_changed_at"` (a `DateTime` or `nil`).
   - `Application.get_env(:nebu_http, :media_storage_config_writer)` — arity-2
     fun `fn columns, set_at -> :ok | {:error, term()} end`, where `columns`
     is a STRING-keyed map containing ONLY the columns that changed for this
-    `upsert/1` call (already `SecretBox`-encrypted for
-    `access_key_encrypted`/`secret_key_encrypted` when those fields were
-    present). Defaults to a real `INSERT ... ON CONFLICT (id) DO UPDATE`
-    with a partial `SET` clause when unset.
+    `upsert/1` call (plus `"target_changed_at"` for a changed target, a value only test seams use). The default
+    writer IGNORES `"target_changed_at"`: it decides the target change itself, in SQL, against the stored row of the
+    same statement, and writes `clock_timestamp()`. Defaults to a real
+    `INSERT ... ON CONFLICT (id) DO UPDATE` with a partial `SET` clause when unset.
   - `Application.get_env(:nebu_http, :media_storage_env_reader)` — 0-arity
     fun returning a STRING-keyed map standing in for the `NEBU_MEDIA_STORAGE_*`/
-    `NEBU_S3_REGION` env vars `server/config/runtime.exs` already reads at
-    boot. Any absent/nil key means "not set", exactly like
+    `NEBU_S3_REGION` target env vars `server/config/runtime.exs` already reads at
+    boot (never a credential variable). Any absent/nil key means "not set", exactly like
     `System.get_env/1`'s own contract. Defaults to a real `System.get_env/1`
     read of each var when unset.
 
   Read/write is inline SQL per ADR-018 (no repository/service layer) — this
   module is the coherent single owner of the `media_storage_config`
   capability.
-
-  ## Secret encryption — reuse, do not reinvent
-
-  `access_key`/`secret_key` are encrypted via `Nebu.Web.SecretBox.encrypt/1`
-  before ever touching the DB, and decrypted via
-  `Nebu.Web.SecretBox.decrypt/1` for `get_for_connection/0`. No second,
-  parallel AES-256-GCM call site — `Nebu.Media.Crypto.encrypt/3`/`decrypt/3`
-  is never called directly from this module. `SecretBox.encrypt/1` raises
-  (fails closed) when no at-rest secret is configured; `upsert/1` lets that
-  raise propagate rather than swallowing it into a stored-plaintext fallback.
   """
 
   use GenServer
@@ -184,7 +209,8 @@ defmodule Nebu.Media.StorageConfig do
 
   alias Nebu.Compliance.AuditWriter
   alias Nebu.Media.SSRF
-  alias Nebu.Web.SecretBox
+  alias Nebu.Secrets
+  alias Nebu.Secrets.Secret
 
   @table :nebu_media_storage_config
   @pg_group "nebu_media_storage_config"
@@ -201,8 +227,12 @@ defmodule Nebu.Media.StorageConfig do
   # without a new story explicitly updating this list and its validation.
   @placeholders ~w({media_id} {year} {month} {day} {server_name})
 
-  # config.exs-matching defaults (AC4's table) — the unmasked, plaintext
-  # shape both get/0 (before masking) and get_for_connection/0 return.
+  # The two registered secrets (Nebu.Secrets.Registry) the operational path signs with.
+  @access_key_secret "media.storage.access_key_id"
+  @secret_key_secret "media.storage.secret_access_key"
+
+  # config.exs-matching defaults (AC4's table). `access_key` / `secret_key` are always `nil` in get/0 and carry
+  # `%Nebu.Secrets.Secret{}` handles only in get_for_connection/0.
   @defaults %{
     endpoint: "minio:9000",
     bucket: "nebu-media",
@@ -228,24 +258,23 @@ defmodule Nebu.Media.StorageConfig do
   # ── Public API ──────────────────────────────────────────────────────────────
 
   @doc """
-  Returns the merged config map (AC4/AC5), `access_key`/`secret_key`
-  **masked** (AC8). Never returns a decrypted secret.
+  Returns the merged config map (AC4/AC5). `access_key` / `secret_key` are always `nil`: no credential, not even a
+  masked one, is part of this map (`credentials_status/0` reports whether they are set and bound).
   """
   @spec get() :: map()
   def get do
     case Application.get_env(:nebu_http, :media_storage_config_source) do
-      fun when is_function(fun, 0) -> fun.() |> merge_over_defaults() |> mask_map()
-      _ -> resolved() |> mask_map()
+      fun when is_function(fun, 0) -> fun.() |> merge_over_defaults() |> without_credentials()
+      _ -> plain_view()
     end
   end
 
   @doc """
-  Returns the merged config map (AC4/AC5), `access_key`/`secret_key`
-  **decrypted to plaintext** (`nil` where `get/0` shows none). The only
-  function that hands out the plaintext keys in a config map. It is NOT what
-  the operational S3 calls use (`request_target/0` is; it also reports why a
-  pair is unusable) and has no production caller. Never call this from a
-  LiveView assign, a JSON response, or any other admin-facing surface.
+  Returns the merged config map (AC4/AC5) with `access_key` / `secret_key` as the `%Nebu.Secrets.Secret{}` handles of
+  the pair `request_target/0` signs with (`nil` for both where that pair is unusable: not set, unreadable or not bound
+  to the stored target). The cleartext is only reachable through `Nebu.Secrets.Secret.expose/1`. It is NOT what the
+  operational S3 calls use (`request_target/0` is; it also reports why a pair is unusable) and has no production
+  caller. Never call this from a LiveView assign, a JSON response, or any other admin-facing surface.
   """
   @spec get_for_connection() :: map()
   def get_for_connection do
@@ -253,29 +282,25 @@ defmodule Nebu.Media.StorageConfig do
   end
 
   @doc """
-  What `Nebu.Media.Storage` needs to address the object store for ONE operation, resolved now (DB > env >
-  default, see `get_for_connection/0`): the per-request `ExAws` config overrides (host, scheme, port, region,
-  credentials) plus the effective primary and archive bucket names.
+  What `Nebu.Media.Storage` needs to address the object store for ONE operation, resolved now (DB > env > default for
+  the target fields, `Nebu.Secrets` for the credentials): the per-request `ExAws` config overrides (host, scheme, port,
+  region, credentials) plus the effective primary and archive bucket names.
 
   Never written into the global `:ex_aws` app env: the overrides travel with the request, so a changed saved
   target is in effect on the next call, on every node, and concurrent calls cannot see each other's values.
   Unlike the Test Connection overrides, these keep the configured `ExAws` HTTP client and retry policy.
 
-  The credentials are bound to the target they were meant for: an endpoint saved in the admin settings is only ever
-  used with the credentials saved with it. A saved credential that is missing or cannot be decrypted is an error,
-  not replaced by the `NEBU_MEDIA_STORAGE_*` credentials (they would sign requests to a host they were not meant for).
-  The one exception is the environment's own target: a saved endpoint and Use SSL that equal the environment's,
-  with both saved keys empty, use the `NEBU_MEDIA_STORAGE_*` credentials. Without a saved endpoint, saved credentials win
-  over the environment's and follow the environment's endpoint; that row shape only exists for legacy / SQL-written
-  rows: the Admin form saves the keys together with `endpoint` and `use_ssl`, so after a UI save the target is pinned
-  and a later change of `NEBU_MEDIA_STORAGE_ENDPOINT` is not followed. A half-saved or undecryptable pair is an error in
-  every case.
+  The credentials are `media.storage.access_key_id` / `media.storage.secret_access_key` from `Nebu.Secrets.fetch/1`,
+  resolved on every call (nothing is cached here) and bound to the target they were meant for (see the moduledoc, AC9):
+  environment credentials apply to the environment's own target only, a database version applies to the stored target
+  only when it was created at or after the last recorded target change. A credential that is not set or is bound to
+  another target is `:storage_credentials_missing`; one that cannot be read (secret file, store, decryption, no root
+  secret) is `:storage_credentials_unreadable`. No fallback to the boot-time config, no other credential source.
 
-  Errors, all without any credential or path in them (the caller must not send a request, and must not fall back
-  to the boot-time config): `:storage_endpoint_blank` (no host: empty, whitespace only or just `:port`),
-  `:storage_endpoint_invalid` (anything else that is not `host[:port]`), `:storage_credentials_missing`,
-  `:storage_credentials_unreadable` (a secret file or the at-rest key cannot be read) and
-  `:storage_config_unavailable` (the saved settings cannot be read and no earlier snapshot exists). Never raises.
+  Errors, all without any credential or path in them (the caller must not send a request): `:storage_endpoint_blank`
+  (no host: empty, whitespace only or just `:port`), `:storage_endpoint_invalid` (anything else that is not
+  `host[:port]`), `:storage_credentials_missing`, `:storage_credentials_unreadable` and `:storage_config_unavailable`
+  (the saved settings cannot be read and no earlier snapshot exists). Never raises.
   """
   @spec request_target() ::
           {:ok, %{overrides: keyword(), bucket: String.t(), archive_bucket: String.t()}}
@@ -289,9 +314,75 @@ defmodule Nebu.Media.StorageConfig do
     with {:ok, {row, env}} <- read_snapshot(),
          cfg = plain_fields(row, env),
          {:ok, host, port} <- parse_endpoint(cfg.endpoint, cfg.use_ssl),
-         {:ok, access_key, secret_key} <- operation_credentials(row, env) do
-      cfg = Map.merge(cfg, %{access_key: access_key, secret_key: secret_key})
+         {:ok, credentials} <- operation_credentials(row, env) do
+      cfg = Map.merge(cfg, credentials)
       {:ok, %{overrides: connection_overrides(host, port, cfg), bucket: cfg.bucket, archive_bucket: archive_bucket(cfg)}}
+    end
+  end
+
+  @doc """
+  The status of both storage credentials for the settings form: a list of
+  `%{name, source, version, state, bound, reason}` (never a value, a fingerprint or a path).
+
+    * `source` — `:env | :db | :unset` (what `Nebu.Secrets.status/1` reports);
+    * `version` — the active database version, `nil` for ENV / unset;
+    * `state` — `:set | :unset | :unreadable` (an ENV `_FILE` that cannot be read is `:unreadable`; an ENV value on an
+      installation without a root secret is `:set`: it needs no keyring and `Nebu.Secrets.fetch/1` resolves it);
+    * `bound` — whether the credential applies to the CURRENT target (AC9): `true | false`, `nil` when it is not set;
+    * `reason` — why it does not: `:target_changed` (a database version older than the last target change: set the
+      credentials again for the new target) or `:other_target` (an environment credential, but the stored target is
+      not the environment's own); `nil` otherwise.
+
+  Never raises.
+  """
+  @spec credentials_status() :: [
+          %{
+            name: String.t(),
+            source: :env | :db | :unset,
+            version: pos_integer() | nil,
+            state: :set | :unset | :unreadable,
+            bound: boolean() | nil,
+            reason: :target_changed | :other_target | nil
+          }
+        ]
+  def credentials_status do
+    {row, env} = row_and_env()
+    Enum.map([@access_key_secret, @secret_key_secret], &credential_status(&1, row, env))
+  end
+
+  defp credential_status(name, row, env) do
+    status = Secrets.status(name)
+    {bound, reason} = binding(status, row, env)
+
+    state =
+      case status do
+        %{source: :unset} -> :unset
+        # An ENV credential without a fingerprint is either unreadable (a `_FILE` that cannot be read) or readable
+        # on an installation without a keyring (no fingerprint can be computed): only `Secrets.fetch/1` tells them apart.
+        %{source: :env, fingerprint: nil} -> if match?({:ok, _}, Secrets.fetch(name)), do: :set, else: :unreadable
+        _ -> :set
+      end
+
+    %{name: name, source: status.source, version: status.version, state: state, bound: bound, reason: reason}
+  rescue
+    _ -> %{name: name, source: :unset, version: nil, state: :unreadable, bound: nil, reason: nil}
+  end
+
+  # `{bound, reason}` of a credential as `Nebu.Secrets.status/1` describes it (see `credentials_status/0`).
+  defp binding(%{source: :unset}, _row, _env), do: {nil, nil}
+
+  defp binding(%{source: :env}, row, env), do: if(env_target?(row, env), do: {true, nil}, else: {false, :other_target})
+
+  defp binding(%{source: :db} = status, row, _env) do
+    if db_version_bound?(Map.get(status, :created_at), row), do: {true, nil}, else: {false, :target_changed}
+  end
+
+  # A database version applies to the stored target only if it was created at or after the last recorded target
+  # change; no recorded change (NULL / absent column) binds every version.
+  defp db_version_bound?(created_at, row) do
+    case row_get(row, "target_changed_at") do
+      %DateTime{} = changed_at -> match?(%DateTime{}, created_at) and DateTime.compare(created_at, changed_at) != :lt
+      _ -> true
     end
   end
 
@@ -337,73 +428,62 @@ defmodule Nebu.Media.StorageConfig do
   defp archive_bucket(%{archive_bucket: bucket}) when is_binary(bucket) and bucket != "", do: bucket
   defp archive_bucket(_cfg), do: Application.get_env(:nebu_http, :media_archive_bucket, "nebu-media-archive")
 
-  # The credentials of ONE operational request, from the source the endpoint comes from (see `request_target/0`).
-  # A signed request is only ever sent with credentials that were meant for its host. When the environment's
-  # credentials apply but none is configured, the request is signed with empty strings (what `runtime.exs` boots
-  # with), never with `nil`, which ExAws cannot sign with.
+  # The credentials of ONE operational request: `{:ok, %{access_key: %Secret{}, secret_key: %Secret{}}}` or
+  # `{:error, :storage_credentials_missing | :storage_credentials_unreadable}`. Both come from `Nebu.Secrets` and both must
+  # be bound to the stored target (AC9); a credential that cannot be read wins over one that is merely missing, as the
+  # operator has to fix a different thing. Logs nothing here (the Secrets stores log the variable names only).
   defp operation_credentials(row, env) do
-    env_credentials? = env_credentials_apply?(row, env)
-
-    case {saved_secret(row, "access_key_encrypted"), saved_secret(row, "secret_key_encrypted")} do
-      {{:ok, access_key}, {:ok, secret_key}} -> {:ok, access_key, secret_key}
-      {:none, :none} when env_credentials? -> env_credentials(env)
+    case {credential(@access_key_secret, row, env), credential(@secret_key_secret, row, env)} do
+      {{:ok, access_key}, {:ok, secret_key}} -> {:ok, %{access_key: access_key, secret_key: secret_key}}
       {:unreadable, _} -> {:error, :storage_credentials_unreadable}
       {_, :unreadable} -> {:error, :storage_credentials_unreadable}
       _ -> {:error, :storage_credentials_missing}
     end
   end
 
-  # The `NEBU_MEDIA_STORAGE_*` credentials are meant for the environment's own target: they apply when the row has no endpoint,
-  # or when its endpoint and Use SSL are exactly the environment's (a first save that kept the form's pre-filled values,
-  # or a legacy row without keys). Any other target never gets them, and a later change of the environment's endpoint
-  # ends the match again.
-  defp env_credentials_apply?(row, env) do
-    row_get(row, "endpoint") == nil or same_target?(plain_fields(row, env), plain_fields(nil, env))
-  end
-
-  # `{:ok, plaintext}`, `:none` (column NULL), `:undecryptable` (corrupt or encrypted under another at-rest key) or
-  # `:unreadable` (`SecretBox` cannot get its at-rest key, e.g. the key file is missing). Logs nothing: the caller
-  # reports once per operation.
-  defp saved_secret(row, column) do
-    case row_get(row, column) do
-      nil ->
-        :none
-
-      ciphertext ->
-        case SecretBox.decrypt(ciphertext) do
-          {:ok, plaintext} -> {:ok, plaintext}
-          {:error, _reason} -> :undecryptable
-        end
+  # `{:ok, %Secret{}}`, `:missing` (not set, or bound to another target) or `:unreadable` (the Secrets store, a secret file or
+  # the decryption failed, or no root secret is configured: `Nebu.Secrets.fetch/1` raises before any I/O then).
+  defp credential(name, row, env) do
+    case Secrets.fetch(name) do
+      {:ok, secret} -> if bound?(name, row, env), do: {:ok, secret}, else: :missing
+      {:error, :not_set} -> :missing
+      {:error, _reason} -> :unreadable
     end
   rescue
     _ -> :unreadable
+  catch
+    :exit, _ -> :unreadable
   end
 
-  defp env_credentials(env) do
-    {:ok, resolve_env_secret(env, "NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE", "NEBU_MEDIA_STORAGE_ACCESS_KEY") || "",
-     resolve_env_secret(env, "NEBU_MEDIA_STORAGE_SECRET_KEY_FILE", "NEBU_MEDIA_STORAGE_SECRET_KEY") || ""}
-  rescue
-    _ -> {:error, :storage_credentials_unreadable}
+  defp bound?(name, row, env) do
+    {bound, _reason} = binding(Secrets.status(name), row, env)
+    bound == true
+  end
+
+  # The environment's credentials are meant for the environment's own target: they apply when the effective endpoint and
+  # Use SSL (`plain_fields/2` merges the row over the environment, so a row without an endpoint inherits the environment's)
+  # are exactly the environment's. A row without an endpoint but with another Use SSL is another target (http vs https to
+  # the same host), so it never gets them. A later change of the environment's endpoint ends the match again.
+  defp env_target?(row, env) do
+    same_target?(plain_fields(row, env), plain_fields(nil, env))
   end
 
   @doc """
   The ONLY write path to `media_storage_config` (AC6). `fields` is a
   partial-update map — only the keys present are written; omitted fields are
-  left untouched (AC5/AT6). Encrypts `access_key`/`secret_key` via
-  `Nebu.Web.SecretBox.encrypt/1` before touching the DB (AC3); a save that
-  changes `endpoint` or `use_ssl` versus the effective value must carry BOTH
-  `access_key` and `secret_key` (`{:error, :secret_required}` otherwise, nothing
-  written or audited: the stored keys sign the operational requests to the stored
-  target only, see `request_target/0`; the row being written is read fresh for
-  this, `{:error, :storage_config_unavailable}` when it cannot be read);
-  exactly one key in `fields` (a lone `access_key` or `secret_key`, also `nil`)
-  is `{:error, :key_pair_required}` (both `nil` clears the pair); an `endpoint`
-  the operational parser rejects is `{:error, :invalid_endpoint}`; a fail-closed
-  raise from `SecretBox.encrypt/1` propagates BEFORE any DB write (AT12). On
+  left untouched (AC5/AT6). Credentials are not accepted: a map that contains
+  `access_key` or `secret_key` (any value) is `{:error, :use_secrets_module}`, nothing written or audited
+  (they are the secrets `media.storage.*` of `Nebu.Secrets`, managed on `/admin/secrets`, which audits their
+  changes). A save that changes `endpoint` or `use_ssl` versus the effective value also writes
+  `target_changed_at` in the same statement, which unbinds the database credentials created before
+  it (see the moduledoc). The default writer decides that change in SQL against the stored row (a `CASE` inside the
+  `INSERT ... ON CONFLICT DO UPDATE`, value `clock_timestamp()`); the fresh read of the row here only gates
+  `{:error, :storage_config_unavailable}` (it cannot be read) and feeds the audit `changed_fields`, and a test writer
+  seam receives its result as `"target_changed_at"`. An `endpoint` the operational parser rejects is `{:error, :invalid_endpoint}`. On
   success, writes a `media_storage_config_updated` audit-log entry with
   `changed_fields` naming ONLY the fields whose submitted value differs from the
-  row as it was before the write (every submitted field when there was no row;
-  submitted keys always count) — never their values (AC9) — then unconditionally refreshes this node's cache (and broadcasts
+  row as it was before the write (every submitted field when there was no row) — never their values (AC9) — then
+  unconditionally refreshes this node's cache (and broadcasts
   the invalidation to `:pg` peers) before returning `:ok`.
 
   Also rejects a non-`nil` `iam_endpoint`/`sts_endpoint` in `fields` that is
@@ -414,18 +494,16 @@ defmodule Nebu.Media.StorageConfig do
   """
   @spec upsert(map(), String.t()) :: :ok | {:error, term()}
   def upsert(fields, actor \\ @audit_actor) when is_map(fields) do
-    fields = without_blank_keys(fields)
-
-    with :ok <- validate_template_field(fields),
+    with :ok <- reject_credentials(fields),
+         :ok <- validate_template_field(fields),
          :ok <- validate_endpoint_field(fields),
-         :ok <- validate_keys_for_target_change(fields),
-         :ok <- validate_key_pair(fields),
-         :ok <- validate_iam_sts_fields(fields) do
-      columns = build_columns(fields)
+         :ok <- validate_iam_sts_fields(fields),
+         # the audit names what differs from the row as it was before this write; the same read decides the target change
+         row_before = load_row(),
+         {:ok, target_changed?} <- target_changed(fields, row_before) do
+      columns = fields |> build_columns() |> put_target_changed_at(target_changed?)
       writer = Application.get_env(:nebu_http, :media_storage_config_writer, &default_writer/2)
       set_at = System.system_time(:millisecond)
-      # the audit names what differs from the row as it was before this write
-      row_before = load_row()
 
       case writer.(columns, set_at) do
         :ok ->
@@ -438,6 +516,34 @@ defmodule Nebu.Media.StorageConfig do
       end
     end
   end
+
+  # AC3: credentials are managed by the Secrets module. Checked first: nothing else is validated, written or logged.
+  defp reject_credentials(fields) do
+    if Map.has_key?(fields, :access_key) or Map.has_key?(fields, :secret_key), do: {:error, :use_secrets_module}, else: :ok
+  end
+
+  # AC9.1: whether this save moves `endpoint` or `use_ssl` away from the EFFECTIVE value (the row being written, else the
+  # environment's, else the default), compared the way Test Connection does (`same_target?/2`). The base is a fresh, strict
+  # read of the row, never the cached snapshot (a stale cache must neither miss a change nor invent one). A row that cannot be
+  # read fails a save that touches the target: it cannot be decided whether the credentials would stay with another target.
+  defp target_changed(fields, row_before) do
+    if Map.has_key?(fields, :endpoint) or Map.has_key?(fields, :use_ssl) do
+      case row_before do
+        {:ok, row} ->
+          effective = plain_fields(row, safe_env())
+          candidate = %{endpoint: Map.get(fields, :endpoint, effective.endpoint), use_ssl: Map.get(fields, :use_ssl, effective.use_ssl)}
+          {:ok, not same_target?(candidate, effective)}
+
+        {:error, :storage_config_unavailable} = unavailable ->
+          unavailable
+      end
+    else
+      {:ok, false}
+    end
+  end
+
+  defp put_target_changed_at(columns, true), do: Map.put(columns, "target_changed_at", DateTime.utc_now())
+  defp put_target_changed_at(columns, false), do: columns
 
   # Story 11c AC5: validate s3_key_prefix_template BEFORE any DB write,
   # whenever `fields` contains that key. Absent key => nothing to validate,
@@ -463,42 +569,6 @@ defmodule Nebu.Media.StorageConfig do
   end
 
   defp validate_endpoint_field(_fields), do: :ok
-
-  # The stored credentials sign the operational requests to the stored target only (`request_target/0`), so a save that
-  # moves `endpoint` or `use_ssl` away from the effective value must bring BOTH keys: the same rule (`same_target?/2`) and
-  # error as Test Connection. Otherwise the old keys would be sent to a host they were never meant for.
-  #
-  # The comparison base is a fresh, strict read of the row that is about to be written, never the cached snapshot (a
-  # stale cache must neither let a changed endpoint keep the old keys nor reject an unchanged one). A row that cannot be
-  # read fails the save: it cannot be decided whether the old keys would stay with another target.
-  defp validate_keys_for_target_change(fields) do
-    if (Map.has_key?(fields, :endpoint) or Map.has_key?(fields, :use_ssl)) and not keys_given?(fields) do
-      with {:ok, row} <- load_row() do
-        effective = plain_fields(row, safe_env())
-        candidate = %{endpoint: Map.get(fields, :endpoint, effective.endpoint), use_ssl: Map.get(fields, :use_ssl, effective.use_ssl)}
-
-        if same_target?(candidate, effective), do: :ok, else: {:error, :secret_required}
-      end
-    else
-      :ok
-    end
-  end
-
-  # Exactly one key is never written: the operational path needs the pair (`operation_credentials/2`), so a lone key
-  # (a non-blank one, or a `nil` / blank one that would clear half of a pair) would leave the saved target without
-  # usable credentials. Both keys `nil` (clear the pair) or neither key mentioned is fine. Evaluated after the
-  # changed-target rule above.
-  defp validate_key_pair(fields) do
-    mentioned = Enum.count([:access_key, :secret_key], &Map.has_key?(fields, &1))
-    present = Enum.count([:access_key, :secret_key], &present_key?(Map.get(fields, &1)))
-
-    if mentioned == 1 or present == 1, do: {:error, :key_pair_required}, else: :ok
-  end
-
-  defp keys_given?(fields), do: Enum.all?([:access_key, :secret_key], &present_key?(Map.get(fields, &1)))
-
-  defp present_key?(value) when is_binary(value), do: String.trim(value) != ""
-  defp present_key?(_value), do: false
 
   # F-1 fix (Kassandra security review, SEC Gate 1, 2026-10-08): validates
   # iam_endpoint/sts_endpoint BEFORE any DB write, whenever `fields` contains
@@ -626,11 +696,17 @@ defmodule Nebu.Media.StorageConfig do
   configuration (story `11b-storage-ui-test-connection`, AC3). Never
   persists, never reaches the write path. See moduledoc for the seam and the
   SSRF/transport-downgrade endpoint guard.
+
+  The candidate carries no credentials (any `:access_key` / `:secret_key` key in it is dropped). The credentials of
+  the STORED target are attached internally as `%Nebu.Secrets.Secret{}` handles and only if the candidate is the stored
+  target (AC9.4): any other endpoint / Use SSL is `{:error, :target_credentials_required}` and no request is made. The
+  stored target's own credentials that are missing, unreadable or not bound to it answer
+  `:storage_credentials_missing` / `:storage_credentials_unreadable` (as `request_target/0`), also without a request.
   """
   @spec test_connection(map()) :: :ok | {:error, term()}
   def test_connection(candidate) when is_map(candidate) do
     with {:ok, target} <- validate_candidate_endpoint(Map.get(candidate, :endpoint)),
-         {:ok, resolved} <- resolve_candidate_secrets(candidate) do
+         {:ok, resolved} <- attach_stored_credentials(candidate) do
       fun = Application.get_env(:nebu_http, :media_storage_test_connection_fun, &default_test_connection/1)
       # D1 (storage-test-pinned-target): the checked target travels with the candidate to the request.
       # The target's scheme is the SSRF check's synthetic `http` (the contract is a bare `host[:port]`): carry the real transport.
@@ -880,11 +956,7 @@ defmodule Nebu.Media.StorageConfig do
   # ── Write path internals ─────────────────────────────────────────────────
 
   # Only the columns present in `fields` are included — this is what makes
-  # upsert/1's DB write a genuine partial UPDATE (AT6). access_key/secret_key
-  # are encrypted here, before the DB write, via the ONE sanctioned
-  # Nebu.Web.SecretBox primitive — a raise from SecretBox.encrypt/1 (no
-  # at-rest secret configured) propagates straight out of upsert/1 (AT12), it
-  # is never caught/swallowed.
+  # upsert/1's DB write a genuine partial UPDATE (AT6). Credentials never get here (`reject_credentials/1`).
   defp build_columns(fields) do
     Enum.reduce(fields, %{}, fn {key, value}, acc ->
       case column_for(key, value) do
@@ -894,10 +966,6 @@ defmodule Nebu.Media.StorageConfig do
     end)
   end
 
-  defp column_for(:access_key, nil), do: {"access_key_encrypted", nil}
-  defp column_for(:access_key, value) when is_binary(value), do: {"access_key_encrypted", SecretBox.encrypt(value)}
-  defp column_for(:secret_key, nil), do: {"secret_key_encrypted", nil}
-  defp column_for(:secret_key, value) when is_binary(value), do: {"secret_key_encrypted", SecretBox.encrypt(value)}
   defp column_for(:endpoint, value), do: {"endpoint", value}
   defp column_for(:bucket, value), do: {"bucket", value}
   defp column_for(:region, value), do: {"region", value}
@@ -911,8 +979,7 @@ defmodule Nebu.Media.StorageConfig do
   defp column_for(:sts_endpoint, value), do: {"sts_endpoint", value}
   defp column_for(_unknown_key, _value), do: nil
 
-  # The plain fields of `fields` (atom key => column name) that can be compared with the row before the write. The
-  # keys are not: a submitted key always counts as changed (the stored ciphertext cannot be compared with a plaintext).
+  # The plain fields of `fields` (atom key => column name) that can be compared with the row before the write.
   @plain_columns %{
     endpoint: "endpoint",
     use_ssl: "use_ssl",
@@ -925,8 +992,7 @@ defmodule Nebu.Media.StorageConfig do
   }
 
   # The field names (atoms, no values) whose submitted value differs from the row as it was read before the write. No
-  # row, or a row that could not be read: every submitted field. A save that carries keys also writes `endpoint` and
-  # `use_ssl` (the controller pins the target to the keys), which are not named when they equal the stored values.
+  # row, or a row that could not be read: every submitted field.
   defp changed_fields(fields, {:ok, row}) when is_map(row) do
     fields
     |> Enum.filter(fn {key, value} ->
@@ -939,20 +1005,6 @@ defmodule Nebu.Media.StorageConfig do
   end
 
   defp changed_fields(fields, _no_row), do: Map.keys(fields)
-
-  # Both keys blank (empty or whitespace), or one blank and one `nil`, is "no keys submitted": no key column is
-  # written (`SecretBox.encrypt("")` would store an empty secret) and the keys are not named in the audit; the other
-  # fields are saved as usual. Both `nil` stays the explicit clear of the pair; exactly one usable key is refused by
-  # `validate_key_pair/1`.
-  defp without_blank_keys(fields) do
-    keys = [Map.get(fields, :access_key, :absent), Map.get(fields, :secret_key, :absent)]
-
-    if :absent not in keys and keys != [nil, nil] and not Enum.any?(keys, &present_key?/1) do
-      Map.drop(fields, [:access_key, :secret_key])
-    else
-      fields
-    end
-  end
 
   # AC9: metadata records ONLY which field names changed, never their values
   # (secret or not): `changed_fields/2` hands over atoms only, no value, secret
@@ -981,20 +1033,21 @@ defmodule Nebu.Media.StorageConfig do
 
   # ── Read path internals ─────────────────────────────────────────────────
 
-  # The only place `build_resolved/2` (and therefore `SecretBox.decrypt/1`)
-  # is called from the read path — both `get/0` and `get_for_connection/0`
-  # go through this function, so decryption happens ON DEMAND on every read,
-  # never while building/refreshing the ETS-cached catalog (see
-  # `row_and_env/0`/`do_refresh/0` below — MINOR-1 fix).
+  # The only place the credentials are attached to a config map (`build_resolved/2`): `get_for_connection/0` (and, with
+  # the credentials dropped again, `get/0`) go through this function, so a credential is resolved ON DEMAND on every read,
+  # never while building/refreshing the ETS-cached catalog (see `row_and_env/0`/`do_refresh/0` below).
   defp resolved do
     {row, env} = row_and_env()
     build_resolved(row, env)
   end
 
-  # Returns the RAW ingredients: the DB row (still `Nebu.Web.SecretBox`
-  # ciphertext for `access_key_encrypted`/`secret_key_encrypted`, or `nil`)
-  # and the raw env-var map. Never a decrypted secret — that only happens in
-  # `build_resolved/2`, called directly by `resolved/0` above.
+  # `get/0`: the target fields only, resolves no secret at all (so it logs nothing, reads no secret file).
+  defp plain_view do
+    {row, env} = row_and_env()
+    row |> plain_fields(env) |> without_credentials()
+  end
+
+  # Returns the RAW ingredients: the DB row (non-secret columns) and the raw target env-var map. Never a credential.
   #
   # Test-seam fix (story 11b-storage-ui-test-connection): the cached snapshot
   # is tagged with the EXACT `:media_storage_config_loader`/
@@ -1054,11 +1107,11 @@ defmodule Nebu.Media.StorageConfig do
   defp current_loader_seam, do: Application.get_env(:nebu_http, :media_storage_config_loader)
   defp current_env_seam, do: Application.get_env(:nebu_http, :media_storage_env_reader)
 
-  # Refreshes the cached RAW ingredients only — no `SecretBox.decrypt/1` call
+  # Refreshes the cached RAW ingredients only — no credential is resolved
   # here. This is what the GenServer's `:ttl_tick`/`:pg`-invalidation refresh
-  # path runs, so (a) no plaintext secret is ever written into the
-  # `:protected` ETS table, and (b) a corrupted ciphertext or an unset
-  # at-rest key can never crash this periodic refresh (MINOR-1/MINOR-2(b)).
+  # path runs, so (a) no credential (cleartext or `%Secret{}`) is ever written into the
+  # `:protected` ETS table, and (b) an unreadable secret or an unset
+  # root secret can never crash this periodic refresh.
   # Tags the snapshot with the seam values that produced it — see
   # `row_and_env/0` above.
   #
@@ -1109,28 +1162,23 @@ defmodule Nebu.Media.StorageConfig do
       %{}
   end
 
-  # Builds the unmasked, plaintext-secret catalog (AC4/AC5): DB row value >
-  # env-var fallback > compiled default, per field. `row` is `nil` (no row
-  # ever written) or a STRING-keyed map of column values. `env` is a
-  # STRING-keyed map standing in for NEBU_MEDIA_STORAGE_*/NEBU_S3_REGION.
-  #
-  # The secrets are exactly the pair the operational path would sign with (`operation_credentials/2`): the saved pair,
-  # or the environment's for the environment's own target. For a half pair, undecryptable or unreadable keys, or another
-  # endpoint without saved keys there is no key (`nil`, "Not currently configured." on the settings page), so the page
-  # never presents env keys as the credentials of another saved endpoint nor mixes a saved key with an env key. A read
-  # never raises and logs nothing here: the operational path reports an unusable pair once per operation.
+  # Builds the catalog (AC4/AC5): DB row value > env-var fallback > compiled default, per field, plus the credentials
+  # as `%Nebu.Secrets.Secret{}` handles (`operation_credentials/2`): exactly the pair the operational path would sign
+  # with, else `nil` for both (not set, unreadable, or bound to another target). A read never raises and logs nothing
+  # here: the operational path reports an unusable pair once per operation. `row` is `nil` (no row ever written) or a
+  # STRING-keyed map of column values. `env` is a STRING-keyed map standing in for NEBU_MEDIA_STORAGE_*/NEBU_S3_REGION.
   defp build_resolved(row, env) do
     {access_key, secret_key} =
       case operation_credentials(row, env) do
-        {:ok, access_key, secret_key} -> {blank_to_nil(access_key), blank_to_nil(secret_key)}
+        {:ok, %{access_key: access_key, secret_key: secret_key}} -> {access_key, secret_key}
         {:error, _reason} -> {nil, nil}
       end
 
     Map.merge(plain_fields(row, env), %{access_key: access_key, secret_key: secret_key})
   end
 
-  # `build_resolved/2` without the two secrets: what is needed to address a request (and to compare targets) and
-  # never decrypts or reads a secret file.
+  # `build_resolved/2` without the two credentials: what is needed to address a request (and to compare targets); it
+  # never resolves a secret.
   defp plain_fields(row, env) do
     %{
       endpoint: pick(row_get(row, "endpoint"), Map.get(env, "NEBU_MEDIA_STORAGE_ENDPOINT"), @defaults.endpoint),
@@ -1177,32 +1225,12 @@ defmodule Nebu.Media.StorageConfig do
   defp parse_bool(value) when is_boolean(value), do: value
   defp parse_bool(value) when is_binary(value), do: value == "true"
 
-  # Mirrors server/config/runtime.exs lines 85-95's `_FILE`-then-plain
-  # precedence exactly: a Docker-secret-file path wins over the
-  # simultaneously-set plain env var (AT3).
-  defp resolve_env_secret(env, file_key, plain_key) do
-    case Map.get(env, file_key) do
-      nil -> Map.get(env, plain_key)
-      path -> path |> File.read!() |> String.trim()
-    end
-  end
-
   defp merge_over_defaults(override) when is_map(override), do: Map.merge(@defaults, override)
   defp merge_over_defaults(_), do: @defaults
 
-  # AC8: mask access_key/secret_key. `nil` (genuinely unset) stays `nil`; a
-  # non-empty plaintext becomes "••••" <> last 4 chars — the format this
-  # module's own test suite pins exactly.
-  defp mask_map(map) do
-    %{map | access_key: mask_secret(map.access_key), secret_key: mask_secret(map.secret_key)}
-  end
-
-  defp mask_secret(nil), do: nil
-  defp mask_secret(""), do: nil
-
-  defp mask_secret(plaintext) when is_binary(plaintext) do
-    "••••" <> String.slice(plaintext, -4..-1)
-  end
+  # No credential, not even a masked one, is part of the config map `get/0` returns (the `:media_storage_config_source`
+  # seam included).
+  defp without_credentials(map), do: Map.merge(map, %{access_key: nil, secret_key: nil})
 
   defp ensure_table do
     case :ets.whereis(@table) do
@@ -1239,9 +1267,8 @@ defmodule Nebu.Media.StorageConfig do
   # ── Default (real) DB read/write/env — only exercised when no test seam is set ──
 
   @sql_load_media_storage_config """
-  SELECT endpoint, bucket, region, use_ssl, access_key_encrypted,
-         secret_key_encrypted, s3_key_prefix_template, archive_bucket,
-         iam_endpoint, sts_endpoint, set_at
+  SELECT endpoint, bucket, region, use_ssl, s3_key_prefix_template, archive_bucket,
+         iam_endpoint, sts_endpoint, set_at, target_changed_at
   FROM media_storage_config
   WHERE id = 1
   """
@@ -1273,20 +1300,39 @@ defmodule Nebu.Media.StorageConfig do
   # from unsanitized external input; `columns` is always produced by
   # build_columns/1's fixed, hardcoded column-name mapping above, never by a
   # caller-supplied string, so this is not a SQL-injection surface.
+  #
+  # `target_changed_at` is the one column that is NOT a parameter, and it is DECIDED HERE, in SQL (SEC Gate 1 LOW 2,
+  # bug run secrets-storage-boot-hardening): whatever the caller's map carries (the writer seam's `DateTime`, decided
+  # by `upsert/2` from an earlier unlocked read) is ignored. When the save touches `endpoint` or `use_ssl`, the same
+  # `INSERT ... ON CONFLICT DO UPDATE` compares the STORED row (the row version this statement locks and updates) with
+  # the new value and writes the time only when the effective target really changes (a NULL column stands for the
+  # environment's / default value, bound as a parameter); otherwise the stored value stays. So a concurrent save or
+  # the legacy import can never leave `target_changed_at` NULL after the target changed.
+  #
+  # The time is `clock_timestamp()`, NOT `now()` (code review MINOR 1, cycle 0): `now()` is the START of the save's
+  # transaction. A save that starts at T0, then waits for the row lock (`FOR SHARE` of the import, which started at
+  # T1 > T0 and put its credential with `created_at = now() = T1`), would commit `target_changed_at = T0 < T1`, and
+  # the AC9 check (`created_at >= target_changed_at`) would treat the OLD-target credential as bound to the NEW
+  # target. `clock_timestamp()` in the `CASE` / insert value is evaluated when the statement has the row lock, i.e.
+  # after the import committed, so it is later than that `created_at`.
   defp default_writer(columns, set_at) do
-    pairs = Map.to_list(columns) ++ [{"set_at", set_at}]
-    cols = Enum.map(pairs, &elem(&1, 0))
-    vals = Enum.map(pairs, &elem(&1, 1))
+    pairs = columns |> Map.delete("target_changed_at") |> Map.to_list() |> Kernel.++([{"set_at", set_at}])
 
-    insert_cols = ["id" | cols]
-    insert_vals = [1 | vals]
-    placeholders = for i <- 1..length(insert_cols), do: "$#{i}"
+    {exprs, params, next} =
+      Enum.reduce(pairs, {[], [], 2}, fn {col, val}, {exprs, params, next} ->
+        {[{col, "$#{next}"} | exprs], [val | params], next + 1}
+      end)
+
+    exprs = Enum.reverse(exprs)
+    params = Enum.reverse(params)
+
+    {target_expr, target_params} = target_changed_sql(columns, next)
+
+    insert_cols = ["id" | Enum.map(exprs, &elem(&1, 0))] ++ target_col(target_expr, :insert)
+    placeholders = ["$1" | Enum.map(exprs, &elem(&1, 1))] ++ target_col(target_expr, :insert_value)
 
     update_set =
-      cols
-      |> Enum.with_index(2)
-      |> Enum.map(fn {col, idx} -> "#{col} = $#{idx}" end)
-      |> Enum.join(", ")
+      Enum.map_join(exprs ++ target_col(target_expr, :update), ", ", fn {col, expr} -> "#{col} = #{expr}" end)
 
     sql = """
     INSERT INTO media_storage_config (#{Enum.join(insert_cols, ", ")})
@@ -1294,13 +1340,64 @@ defmodule Nebu.Media.StorageConfig do
     ON CONFLICT (id) DO UPDATE SET #{update_set}
     """
 
-    case Ecto.Adapters.SQL.query(Nebu.Repo, sql, insert_vals) do
+    case Ecto.Adapters.SQL.query(Nebu.Repo, sql, [1 | params] ++ target_params) do
       {:ok, _result} -> :ok
       {:error, reason} -> {:error, reason}
     end
   rescue
     e -> {:error, e}
   end
+
+  # `nil` (the save does not touch the target) or `%{insert: boolean, update: sql_condition}`, plus the parameters
+  # (the effective environment / default endpoint and Use SSL a NULL column stands for) starting at placeholder `next`.
+  defp target_changed_sql(columns, next) do
+    has_endpoint? = Map.has_key?(columns, "endpoint")
+    has_ssl? = Map.has_key?(columns, "use_ssl")
+
+    if has_endpoint? or has_ssl? do
+      fallback = plain_fields(nil, safe_env())
+      # only the parameters that are referenced are bound (an unreferenced one is an error), numbered consecutively
+      ep_param = "$#{next}::text"
+      ssl_param = "$#{if has_endpoint?, do: next + 1, else: next}::boolean"
+
+      {conds, bound} =
+        Enum.reduce(
+          [
+            {has_endpoint?, fallback.endpoint,
+             "lower(btrim(COALESCE(media_storage_config.endpoint, #{ep_param}))) IS DISTINCT FROM " <>
+               "lower(btrim(COALESCE(EXCLUDED.endpoint, #{ep_param})))"},
+            {has_ssl?, fallback.use_ssl == true,
+             "COALESCE(media_storage_config.use_ssl, #{ssl_param}) IS DISTINCT FROM COALESCE(EXCLUDED.use_ssl, #{ssl_param})"}
+          ],
+          {[], []},
+          fn
+            {true, param, cond_sql}, {conds, bound} -> {conds ++ [cond_sql], bound ++ [param]}
+            {false, _param, _cond_sql}, acc -> acc
+          end
+        )
+
+      # a brand-new row: compared with the environment / default target (the same effective value `upsert/2` used)
+      candidate = %{
+        endpoint: columns["endpoint"] || fallback.endpoint,
+        use_ssl: if(is_nil(columns["use_ssl"]), do: fallback.use_ssl, else: columns["use_ssl"])
+      }
+
+      insert_changed? = not same_target?(candidate, fallback)
+
+      {%{insert: insert_changed?, update: Enum.join(conds, " OR ")}, bound}
+    else
+      {nil, []}
+    end
+  end
+
+  defp target_col(nil, _part), do: []
+  defp target_col(%{insert: false}, :insert), do: []
+  defp target_col(%{insert: false}, :insert_value), do: []
+  defp target_col(%{insert: true}, :insert), do: ["target_changed_at"]
+  defp target_col(%{insert: true}, :insert_value), do: ["clock_timestamp()"]
+
+  defp target_col(%{update: cond_sql}, :update),
+    do: [{"target_changed_at", "CASE WHEN #{cond_sql} THEN clock_timestamp() ELSE media_storage_config.target_changed_at END"}]
 
   # ── Test Connection internals (story 11b) ────────────────────────────────
 
@@ -1398,31 +1495,18 @@ defmodule Nebu.Media.StorageConfig do
 
   defp unparsable_endpoint?(endpoint), do: match?({:error, _reason}, parse_endpoint(endpoint, false))
 
-  # AC3: any blank secret in the candidate is resolved against the
-  # CURRENTLY stored decrypted secret — this is
-  # the only place a decrypted secret is attached to a candidate map handed
-  # to the test-connection fun; the resolved plaintext never round-trips
-  # back to the controller/browser (the fun's return value is just :ok /
-  # {:error, reason}).
-  defp resolve_candidate_secrets(candidate) do
-    access_key = blank_to_nil(Map.get(candidate, :access_key))
-    secret_key = blank_to_nil(Map.get(candidate, :secret_key))
+  # AC9.4: the credentials of the stored target are attached to a candidate that IS the stored target (`same_target?/2`:
+  # endpoint and Use SSL; the IAM / STS endpoints are not compared, the test never contacts them) and to no other one: a
+  # signed request to another host would hand the access key id and a signature (an offline guessing oracle for the secret)
+  # to a host the credentials were never meant for. The form carries no credential fields, so there is nothing else to use.
+  # The handles are the only place a credential is attached to a candidate; the result of the test never carries them.
+  defp attach_stored_credentials(candidate) do
+    base = Map.drop(candidate, [:access_key, :secret_key])
 
-    if is_nil(access_key) or is_nil(secret_key) do
-      # story admin-forms-gate-sweep D4 (Kassandra design review): a stored credential signs a request to the STORED target only. Reusing it for an endpoint (or a
-      # scheme) the form supplies would hand the access key id and a signature (an offline guessing oracle for the secret) to a host the credentials were never meant
-      # for. The IAM / STS endpoints are not compared: the test never contacts them (they join the comparison if it ever does).
-      # The stored credentials are those the operational path would use for that target (`operation_credentials/2`): the saved
-      # pair, or the environment's for the environment's own target, never the environment's for another saved endpoint.
-      with {:ok, {row, env}} <- read_snapshot(),
-           true <- same_target?(candidate, plain_fields(row, env)),
-           {:ok, stored_access_key, stored_secret_key} <- operation_credentials(row, env) do
-        {:ok, %{candidate | access_key: access_key || stored_access_key, secret_key: secret_key || stored_secret_key}}
-      else
-        _ -> {:error, :secret_required}
-      end
-    else
-      {:ok, %{candidate | access_key: access_key, secret_key: secret_key}}
+    with {:ok, {row, env}} <- read_snapshot(),
+         true <- same_target?(base, plain_fields(row, env)) || {:error, :target_credentials_required},
+         {:ok, credentials} <- operation_credentials(row, env) do
+      {:ok, Map.merge(base, credentials)}
     end
   end
 
@@ -1433,10 +1517,6 @@ defmodule Nebu.Media.StorageConfig do
 
   defp normalize_endpoint(endpoint) when is_binary(endpoint), do: endpoint |> String.trim() |> String.downcase(:ascii)
   defp normalize_endpoint(_other), do: nil
-
-  defp blank_to_nil(nil), do: nil
-  defp blank_to_nil(""), do: nil
-  defp blank_to_nil(value), do: value
 
   # Production default: a single S3 HEAD against the candidate bucket root
   # (not put_object/get_object), using ExAws's per-request config-override
@@ -1473,10 +1553,12 @@ defmodule Nebu.Media.StorageConfig do
   end
 
   # The per-request ExAws overrides both the Test Connection and the operational calls (`request_target/0`) share.
+  #
+  # The ONE place a credential is exposed: `Secret.expose/1` only here, where the signing config is built.
   defp connection_overrides(host, port, cfg) do
     [
-      access_key_id: cfg.access_key,
-      secret_access_key: cfg.secret_key,
+      access_key_id: Secret.expose(cfg.access_key),
+      secret_access_key: Secret.expose(cfg.secret_key),
       host: host,
       scheme: if(ssl?(cfg.use_ssl), do: "https://", else: "http://"),
       port: port,
@@ -1516,8 +1598,8 @@ defmodule Nebu.Media.StorageConfig do
 
   defp parse_host_port(_host, _port), do: {:error, :storage_endpoint_invalid}
 
-  # Mirrors server/config/runtime.exs lines 78-119's own NEBU_MEDIA_STORAGE_*/
-  # NEBU_S3_REGION reads exactly. Any absent var is simply not put into the
+  # Mirrors server/config/runtime.exs's own NEBU_MEDIA_STORAGE_*/
+  # NEBU_S3_REGION target reads exactly (never a credential: those are SECRETS_VAL_MEDIA_STORAGE_*, read by Nebu.Secrets). Any absent var is simply not put into the
   # map — "any absent/nil key means not set", matching System.get_env/1's own
   # nil-when-unset contract.
   defp default_env_reader do
@@ -1526,10 +1608,6 @@ defmodule Nebu.Media.StorageConfig do
     |> maybe_put_env("NEBU_MEDIA_STORAGE_USE_SSL")
     |> maybe_put_env("NEBU_MEDIA_STORAGE_BUCKET")
     |> maybe_put_env("NEBU_S3_REGION")
-    |> maybe_put_env("NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE")
-    |> maybe_put_env("NEBU_MEDIA_STORAGE_ACCESS_KEY")
-    |> maybe_put_env("NEBU_MEDIA_STORAGE_SECRET_KEY_FILE")
-    |> maybe_put_env("NEBU_MEDIA_STORAGE_SECRET_KEY")
     # bugfix-upcloud-s3-iam-sts-endpoints (AC1): UpCloud Managed Object
     # Storage's separate IAM/STS endpoint URLs, mirroring runtime.exs's own
     # NEBU_MEDIA_STORAGE_IAM_ENDPOINT/NEBU_MEDIA_STORAGE_STS_ENDPOINT reads (AC2).

@@ -1,0 +1,106 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 1851d429..e462a2d0 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-20
++# [test-flake-hardening-bc] 2026-11-20T13:22Z code-review → 2 MINOR → cycle 1
+ # [test-flake-hardening-bc] 2026-11-20T13:21Z ci-gate -> full run on a fresh volume (host load 19.7) 14513/14517: 2 pre-existing + SyncConcurrentTest (429 on /sync, known unisolated module, passes alone 2x) + SyncRejoinFloorBoundDbTest (plan flake under load, passes alone 2x); both untouched
+ # [test-flake-hardening-bc] 2026-11-20T12:59Z dev-story -> done: T.install_bootstrap_completed!/0, seam in 3 files, AAD file uses the shared helpers; gate: 4 files 97/97 with the row deleted, 65-file loop 63 green + admin_create_room AC3 (known, other cause) + 1 support file (was 4 failing files)
+ # [test-flake-hardening-bc] 2026-11-20T12:48Z measured: of 65 candidates 60 green with the row deleted, 3 fail (admin_token_refresh_test AC1, trace_map_zoom_pan_test 8/8, oauth_admin_clients_test AC6.1); atdd -> 3 regression tests red verified in container, T.without_bootstrap_row!/0 added; test-review skipped (bug run)
+@@ -239,12 +240,12 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "test-flake-hardening-bc"
+-current_step: "code-review"
++current_step: "dev-story"
+ completed:
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-20T13:21Z"
++last_updated: "2026-11-20T13:22Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md
+index c47eb071..21b11eac 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md
+@@ -37,8 +37,10 @@ Every read goes through `Nebu.Admin.Auth.bootstrap_completed?/0` -> `bootstrap_s
+ 
+ ## (4) Files that already handle the flag (seam or row write), unchanged
+ 
+-Measured by grep (`admin_bootstrap_store`, `upsert_server_config(%{"bootstrap_completed"`, `insert_config("bootstrap_completed"`), 37 files at the time of the run including this run's own
+-files and the support module. The brief quoted 25 for the same class; the difference comes from the grep scope (this list also contains the bootstrap wizard test files that fake the store):
++Measured by grep (`admin_bootstrap_store`, `upsert_server_config(%{"bootstrap_completed"`, `insert_config("bootstrap_completed"`) over `server/test`: 36 files at HEAD before this run
++(`git grep -lE ... HEAD -- server/test`), 37 in the working tree (the one extra file is this run's support module `oauth/oauth_test_support.exs`; the three test files this run changed
++use the shared helper `install_bootstrap_completed!/0` and match none of the three patterns). 26 of the 37 files mention `admin_bootstrap_store`, 14 contain a row write (13 `upsert_server_config` files plus `admin_ops_test`, which writes the ETS fake).
++The brief quoted 25 for the same class; that number was NOT reconciled against the brief's own list (it is not known which files the brief counted), so the difference to 36/37 is unexplained here (this list also contains the bootstrap wizard test files that fake the store):
+ - `server/test/nebu/admin/admin_bootstrap_groups_scope_test.exs`
+ - `server/test/nebu/admin/admin_bootstrap_live_test.exs`
+ - `server/test/nebu/admin/admin_http_controllers_test.exs`
+@@ -82,9 +84,9 @@ files and the support module. The brief quoted 25 for the same class; the differ
+ All under server/test/nebu/admin unless noted, via `Nebu.Admin.DB.upsert_server_config(%{"bootstrap_completed" => "true"})`:
+ media_attention_badge_test:57, secrets_controller_test:49, media_health_live_test:49, compliance_admin_login_test:682, layouts_war_room_indicator_test:237,
+ logs_live_test:1068/1268/1320/1767, media_live_test:71, compliance_hardening_test:151, secrets_live_test:69, admin_oidc_login_test:449, logs_live/war_room_test:128,
+-logs_live/trace_map_node_controls_test:143, media_live/detail_test:57 (14 files, 16 call sites).
++logs_live/trace_map_node_controls_test:143, media_live/detail_test:57 (13 files, 16 call sites).
+ `matrix/event_dispatcher/admin_ops_test:1348/1438` (`insert_config`) writes into the ETS fake `:admin_grpc_test_db`, NOT into the DB: it does not leak (the earlier audit counted it, "~17").
+-None of the 14 files restores a prior row value (none of them DELETEs / restores `bootstrap_completed`). Also reached conditionally by `admin_secret_aad_test` on a pristine DB
++None of the 13 files restores a prior row value (none of them DELETEs / restores `bootstrap_completed`). Also reached conditionally by `admin_secret_aad_test` on a pristine DB
+ (see test-flake-hardening-aad audit). Fixing the leak would need every gate test to carry the seam; the leak hides this class of flake in full runs.
+ 
+ ## (6) Left over and why
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/code-review-findings.md
+new file mode 100644
+index 00000000..9c19befb
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/code-review-findings.md
+@@ -0,0 +1,8 @@
++# code-review — cycle 0
++MINOR | _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md:(5) | Leaked-writers count "14 files, 16 call sites" is wrong: the list itself names 13 files, and grep `upsert_server_config(%{"bootstrap_completed"` in server/test also gives 13 files / 16 call sites (logs_live_test x4) | Change "14 files" to "13 files" in section (5) and in "None of the 14 files"
++MINOR | docs/stories/secrets-module/follow-ups.md:233 | The OPEN leaked-writers row (kept unchanged) still says "~17 test files", lists "admin_ops_test x2", and points to "audit.md section 1". The new audit says admin_ops_test writes the ETS fake, not the DB, and the list is in section (5) with 13 files / 16 call sites | Update the row: 13 files / 16 call sites, drop admin_ops_test (ETS fake), point to the bc audit section (5)
++INFO | _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md:(4) | The 37-vs-25 explanation ("comes from the grep scope ... bootstrap wizard test files") is a guess and was not reconciled against the brief's list. The 37 count also includes this run's own files and the support module | Mark it as an inferred explanation, or give the count without the run's own files and the support module
++INFO | server/test/nebu/oauth/oauth_test_support.exs:2031 | Helpers verified: without_bootstrap_row!/0 SELECTs first, registers on_exit before the DELETE, restores DELETE+INSERT(value,set_at) in one Postgrex.transaction, and an absent row stays absent. install_bootstrap_completed!/0 saves the prior value with fetch_env, restores it with put_env/delete_env, matches only {:bootstrap_completed?, []} and returns :default for every other op, the same as the dispatch in auth.ex:2061 | -
++INFO | server/test/nebu/oauth/oauth_admin_clients_test.exs:74 | Module-level seam checked: no test in the 3 files asserts a redirect to /admin/bootstrap or other incomplete-instance behaviour (grep "bootstrap" finds only the new lines), so no test became vacuous. The admin_token_refresh seam is scoped to the [AC1] describe. All 3 files are async: false. The layout reads the flag through controllers that call Auth.bootstrap_completed?() (oauth_clients_controller:210, oauth_registrations_controller:138/169/358), so the seam is enough, as the audit says | -
++INFO | server/test/nebu/admin/admin_token_refresh_test.exs:523 | The 3 new regression tests pin that the seam is present (the seam answers before the SQL, so the DELETE does not reach the real read). They do not exercise the real SQL read. This is the same trade-off as the AAD NOTE in follow-ups, and auth_bootstrap_gate_test covers the real read | -
++INFO | server/test/nebu/admin/admin_secret_aad_test.exs:246 | Refactor onto the shared helpers checked: the behaviour is the same (same seam shape and restore, same exact-row restore, same order of on_exit and DELETE) | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.digest
+new file mode 100644
+index 00000000..122eb6e3
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.md
+new file mode 100644
+index 00000000..8c682a3e
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 494 added lines, 12 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/reviewed-tree.txt
+new file mode 100644
+index 00000000..034a331c
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/reviewed-tree.txt
+@@ -0,0 +1 @@
++e3cd206bee51dbb38818c77fb4ae2d6e8afb77e1
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 6cd4444e..5335dd82 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -231,5 +231,5 @@ OPEN, NOT ours, not touched:
+ - FIXED: `AdminSecretAadTest` AC3 (the own-sub `on_mount` test) depended on a leaked `server_config.bootstrap_completed = 'true'` row; fresh DB + the file alone reproduced 13/14. The earlier follow-ups text "load flake / passes alone" is wrong, the cause is the DB-state dependency (see the correction in the test-flake-hardening-ets section above). Audit: `step-results/test-flake-hardening-aad/audit.md`.
+ - FIXED by test-flake-hardening-bc: `admin_token_refresh_test.exs` [AC1] (`on_mount` `{:cont, _}`) and `logs_live/trace_map_zoom_pan_test.exs` (every `mount_trace_map()`) depended on the leaked `server_config.bootstrap_completed` row (measured with the row deleted: 11/12 and 0/8). Both now install the seam via the shared `Nebu.OAuth.TestSupport.install_bootstrap_completed!/0` (prior env value restored). `admin_token_refresh_test.exs:623` (`{:halt, /admin/login}`) is NOT a candidate (passes with the row deleted). Audit: `step-results/test-flake-hardening-bc/audit.md`.
+ - FIXED by test-flake-hardening-bc: `oauth/oauth_admin_clients_test.exs` AC6.1 "the sidebar has the two new OAuth entries" (NEW candidate, 58/59 with the row deleted): the layout hides the sidebar entries when `bootstrap_completed?/0` is false; the module setup now installs the same seam. Also measured: 60 of 65 grep candidate files are green with the row deleted; `admin_create_room_test.exs` AC3 (`test.local` vs `localhost`) is a different cause, still OPEN and out of scope.
+-- OPEN (the leak itself): ~17 test files write `bootstrap_completed = 'true'` via `Nebu.Admin.DB.upsert_server_config/1` or `insert_config/2` and never restore the prior value (list in `audit.md` section 1: media_attention_badge, secrets_controller, media_health_live, compliance_admin_login:682, layouts_war_room_indicator, logs_live_test x4, media_live, compliance_hardening, secrets_live, admin_oidc_login:449, war_room_test, trace_map_node_controls, media_live/detail, admin_ops_test x2). The leak hides the candidates above in the full suite; fixing it would need every gate test to carry the seam. Measured (`audit.md` section 1): a CONDITIONAL writer is reached during the run of `admin_secret_aad_test.exs` on a pristine DB (the first run leaves `bootstrap_completed=true` plus 9 oidc/scim/bootstrap_active rows); it is not pinned to one test.
++- OPEN (the leak itself): 13 test files (16 call sites) write `bootstrap_completed = 'true'` via `Nebu.Admin.DB.upsert_server_config/1` and never restore the prior value (list in `_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-bc/audit.md` section (5): media_attention_badge, secrets_controller, media_health_live, compliance_admin_login:682, layouts_war_room_indicator, logs_live_test x4, media_live, compliance_hardening, secrets_live, admin_oidc_login:449, war_room_test, trace_map_node_controls, media_live/detail). `admin_ops_test` is NOT a writer: it writes an ETS fake, not the DB (the earlier "~17" counted it). The leak hides the candidates above in the full suite; fixing it would need every gate test to carry the seam. Measured (`test-flake-hardening-aad` audit section 1): a CONDITIONAL writer is reached during the run of `admin_secret_aad_test.exs` on a pristine DB (the first run leaves `bootstrap_completed=true` plus 9 oidc/scim/bootstrap_active rows); it is not pinned to one test.
+ - NOTE: with the seam installed in the whole AC3 on_mount describe, the red regression test "stays alive when no bootstrap_completed row is stored" (DELETE of the row) is not vacuous: the seam answers before the SQL, so it pins the DB-independence of the AC3 describe (with the row deleted it fails on any DB if the seam is removed or narrowed). It no longer exercises the real SQL read of `bootstrap_completed?/0`; `auth_bootstrap_gate_test` covers that.

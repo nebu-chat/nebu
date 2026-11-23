@@ -121,6 +121,16 @@ paths = [
   '''docs/stories/.*''',
 ]
 
+regexes = [
+  # (a) Matches the name of the build switch NEBU_E2E_SECRETS_DECLARATIONS when an older version of the comment in
+  #     server/config/config.exs wrote it right after "secrets-admin-ui e2e only:" (generic-api-key: keyword, colon,
+  #     long identifier). The finding only survives in the git history of the secrets-module branch; the current text no
+  #     longer triggers it.
+  # (b) It is the name of a boolean build argument ("true" / unset), not a credential.
+  # (c) server/config/config.exs (history of the secrets-module epic, stories 03 onwards).
+  '''NEBU_E2E_SECRETS_DECLARATIONS''',
+]
+
 # Example of a regex-based false-positive suppression (currently not needed).
 # Uncomment and extend if a specific pattern generates false positives that
 # cannot be handled by path allowlisting alone.

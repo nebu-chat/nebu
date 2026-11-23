@@ -1,0 +1,17 @@
+feat(secrets-module): admin UI - secrets page with status, set, history, revoke, reveal (secrets-admin-ui)
+
+Pipeline: ATDD (tea mode), test-review 2 MAJOR + 2 MINOR fixed, 1 fix cycle, UX 3 violations fixed
+(modal focus trap, focus return, reveal hide), code review MINOR, 1 MINOR deferred, Kassandra CLEAN
+(1 MEDIUM, 2 LOW advisories).
+
+- /admin/secrets (list), /admin/secrets/:name/history (compliance only), POST /admin/secrets/:name
+  (click gate + CSRF). Roles enforced in plug, controller, LiveView on_mount and every handle_event.
+- Not built on purpose: the compliance login path. History, revoke and reveal are unreachable in
+  production until story compliance-admin-login; see docs/stories/secrets-module/follow-ups.md.
+- Open before SECRETS_ALLOW_READ=true is enabled anywhere: reveal of a non-UTF-8 value can log the
+  plaintext via Jason EncodeError (Kassandra MEDIUM, follow-ups.md).
+- e2e demo secrets (e2e.secretsui.*) only with build arg NEBU_E2E_SECRETS_DECLARATIONS=true
+  (Dockerfile default false).
+- Playwright scenarios were not executed in this story; two compliance scenarios are @pending-feature.
+- Gate: integration 14185 tests, 3 pre-existing failures (new=0), unit 8204/8205 (StorageConfigTest
+  M1, pre-existing).

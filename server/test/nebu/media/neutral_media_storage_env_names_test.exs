@@ -89,10 +89,11 @@ defmodule Nebu.Media.NeutralMediaStorageEnvNamesTest do
   test "Scenario: Server reads object store settings from the neutral names" do
     put_env(%{
       "NEBU_MEDIA_STORAGE_ENDPOINT" => "store.internal:9100",
-      "NEBU_MEDIA_STORAGE_BUCKET" => "neutral-bucket",
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "NEUTRALACCESS0001",
-      "NEBU_MEDIA_STORAGE_SECRET_KEY" => "neutral-secret-0001"
+      "NEBU_MEDIA_STORAGE_BUCKET" => "neutral-bucket"
     })
+
+    # the credentials are the secrets media.storage.* of Nebu.Secrets (story media-storage-consumes-secrets)
+    T.credentials!("NEUTRALACCESS0001", "neutral-secret-0001")
 
     # boot-time contract (config/runtime.exs)
     config = read_runtime()
@@ -107,26 +108,31 @@ defmodule Nebu.Media.NeutralMediaStorageEnvNamesTest do
   end
 
   # Scenario: The *_FILE secret variant keeps precedence over the plain variable
-  #   Given NEBU_MEDIA_STORAGE_SECRET_KEY_FILE points to a readable file and NEBU_MEDIA_STORAGE_SECRET_KEY is also set
+  #   Given SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY_FILE points to a readable file and SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY is also set
   #   When the server loads the storage configuration
   #   Then the secret read from the file is used
+  # (the credential variables moved from NEBU_MEDIA_STORAGE_*_KEY[_FILE] to the Secrets module's SECRETS_VAL_MEDIA_STORAGE_*)
   @tag ac: "the-file-secret-variant-keeps-precedence-over-the-plain-variable"
   test "Scenario: The *_FILE secret variant keeps precedence over the plain variable" do
     access_file = T.write_secret_file!("file-access-0002")
     secret_file = T.write_secret_file!("file-secret-0002")
+    {akid_var, secret_var} = T.credential_vars()
 
-    put_env(%{
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE" => access_file,
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "plain-access-0002",
-      "NEBU_MEDIA_STORAGE_SECRET_KEY_FILE" => secret_file,
-      "NEBU_MEDIA_STORAGE_SECRET_KEY" => "plain-secret-0002"
+    T.secrets_env!(%{
+      (akid_var <> "_FILE") => access_file,
+      akid_var => "plain-access-0002",
+      (secret_var <> "_FILE") => secret_file,
+      secret_var => "plain-secret-0002"
     })
 
+    # the boot-time config carries no credential any more
     config = read_runtime()
-    assert ex_aws(config)[:access_key_id] == "file-access-0002"
-    assert ex_aws(config)[:secret_access_key] == "file-secret-0002"
+    refute Keyword.has_key?(ex_aws(config), :access_key_id)
+    refute Keyword.has_key?(ex_aws(config), :secret_access_key)
 
-    assert %{access_key: "file-access-0002", secret_key: "file-secret-0002"} = StorageConfig.get_for_connection()
+    cfg = StorageConfig.get_for_connection()
+    assert Nebu.Secrets.Secret.expose(cfg.access_key) == "file-access-0002"
+    assert Nebu.Secrets.Secret.expose(cfg.secret_key) == "file-secret-0002"
 
     assert {:ok, %{overrides: overrides}} = StorageConfig.request_target()
     assert overrides[:access_key_id] == "file-access-0002"
@@ -153,8 +159,8 @@ defmodule Nebu.Media.NeutralMediaStorageEnvNamesTest do
     config = read_runtime()
     s3 = s3(config)
     assert {s3[:scheme], s3[:host], s3[:port]} == {"http://", "minio", 9000}
-    assert ex_aws(config)[:access_key_id] == ""
-    assert ex_aws(config)[:secret_access_key] == ""
+    refute Keyword.has_key?(ex_aws(config), :access_key_id)
+    refute Keyword.has_key?(ex_aws(config), :secret_access_key)
     assert config[:nebu_http][:media_bucket] == "nebu-media"
     assert config[:nebu_http][:media_archive_bucket] == "nebu-media-archive"
     assert config[:nebu_http][:media_iam_endpoint] == nil
@@ -220,19 +226,16 @@ defmodule Nebu.Media.NeutralMediaStorageEnvNamesTest do
     access = "NEUTRALCANARYACCESS0005"
     secret = "neutral-canary-secret-0005"
 
-    put_env(%{
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY" => access,
-      "NEBU_MEDIA_STORAGE_SECRET_KEY" => secret,
-      "NEBU_MEDIA_STORAGE_ENDPOINT" => "   "
-    })
+    put_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => "   "})
+    T.credentials!(access, secret)
 
     previous_level = Logger.level()
     Logger.configure(level: :debug)
     on_exit(fn -> Logger.configure(level: previous_level) end)
 
     # the credentials really are configured through the neutral names ...
-    assert StorageConfig.get_for_connection().access_key == access
-    assert StorageConfig.get_for_connection().secret_key == secret
+    assert Nebu.Secrets.Secret.expose(StorageConfig.get_for_connection().access_key) == access
+    assert Nebu.Secrets.Secret.expose(StorageConfig.get_for_connection().secret_key) == secret
 
     # ... a storage error (blank endpoint) is reported without them, in the returned term and in the log
     log =

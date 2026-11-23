@@ -120,6 +120,15 @@ defmodule Nebu.Web.MatrixClientCompatTest do
 
   defp auth(token), do: [{"authorization", "Bearer " <> token}]
 
+  # bugfix test-flake-hardening-rw (item 6): every Plug.Test conn of this module comes from 127.0.0.1, `/sync` is limited PER IP (tier "sync", burst 100) and
+  # the bucket table is node-global: a row another suite left drained / future-stamped answered 429 for the module's /sync calls (full run, seed 978673).
+  # Module-level, so it runs FIRST for every test of every describe (also the ones without a setup of their own): empties the bucket table, snapshots the
+  # `:rate_limit_*` env and restores it (and empties the table again) on exit.
+  setup do
+    Nebu.OAuth.TestSupport.isolate_rate_limits!()
+    :ok
+  end
+
   # ══════════════════════════════════════════════════════════════════════════
   # Auth gate (no DB) — every compat endpoint sits on the Protected pipeline:
   # a request with no Bearer is rejected by OidcPlug with 401 BEFORE any handler.

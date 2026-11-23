@@ -17,7 +17,7 @@ defmodule Nebu.Web.RateLimitTakeAllConcurrencyTest do
   @rounds 15
 
   setup do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
     snapshot = for key <- @env_keys, do: {key, Application.fetch_env(:nebu_http, key)}
     Application.delete_env(:nebu_http, :rate_limit_disabled)
     Application.put_env(:nebu_http, :rate_limit_clock_fn, fn -> 1_000_000 end)
@@ -31,7 +31,7 @@ defmodule Nebu.Web.RateLimitTakeAllConcurrencyTest do
         end
       end
 
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
     end)
 
     :ok

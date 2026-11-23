@@ -1,0 +1,194 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index bec2daf1..0d6e839d 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,8 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-19
++# [test-flake-hardening-fu] 2026-11-19T08:37Z code-review → 3 MINOR → cycle 1
++# [test-flake-hardening-fu] 2026-11-19T08:34Z ci-gate → unit 8406/8406 (dev, container) + targeted integration 106/106 in reproduction order (sweeper first, --seed 0 --max-cases 1); 3rd full integration run follows as final gate
++# [test-flake-hardening-fu] 2026-11-19T08:34Z dev-story → done (cycle 0)
+ # [test-flake-hardening-fu] 2026-11-19T08:28Z pipeline started (--bug): run 2 of the full suite 14477/14484: 3 own helper-test failures (lazy ETS table owned by test process dies before on_exit), MediaDownloadStallTest on_exit stop race and MembershipWriteLimitsHttpTest AC3(d) 401 (2nd occurrence of the mid-test 401) are flakes; atdd/test-review folded into dev (repro required first)
+ # [test-flake-hardening] 2026-11-19T07:55Z commit → 248f814d (signed)
+ # [test-flake-hardening] 2026-11-19T07:53Z arc42-update → skipped (test-only)
+@@ -196,7 +199,9 @@
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "test-flake-hardening-fu"
+ current_step: "dev-story"
+-completed: []
+-cycle_count: 0
++completed:
++  - dev-story
++  - ci-gate
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-19T08:28Z"
++last_updated: "2026-11-19T08:37Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-findings.md
+new file mode 100644
+index 00000000..8c9f4361
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-findings.md
+@@ -0,0 +1,8 @@
++# code-review — cycle 0
++MINOR | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:40-45,121-133 | (a) the guard makes the exit-contract test vacuous. The new setup forces the test process to own the table, so the table is ALWAYS gone when the registered-first on_exit runs, `rows/1` always returns [] and `rows(leak_key) == []` / `rows("127.0.0.1") == []` can never fail. Moduledoc contract bullet 3 ("on exit the bucket table is EMPTY again", the item-9 fix against frozen-clock rows leaking) is no longer tested: removing `clear_buckets()` from the helper's on_exit leaves the module green | in this one test, let a long-lived process own the table (spawn an owner that waits for a message and stop it in the last on_exit, or `:ets.give_away`), and assert `:ets.whereis(@table) != :undefined` before the row checks. The absent-table cases are covered by the 2 new tests
++MINOR | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:40-45 | (b) the setup deletes the node-global table (the boot-time owner from application.ex:49 is lost for the rest of the run) and never restores a long-lived owner. After this module the table is always absent, and it is re-created lazily by whichever test process touches it next. That is the exact hazard this run fixes, and the module now adds it for every later module, not only after rate_limit_sweeper_test. Checked: the later setups with an unguarded `delete_all_objects` (rate_limit_sweeper_test:23, device_key_directory_claim_budget_test:24) call `init_table()` first, so nothing breaks today, and async: false is set | add a setup on_exit that re-creates the table in a long-lived process (e.g. let the RateLimitSweeper GenServer own it through a `sweep_idle` run in that process), or record in follow-ups.md that this module deliberately leaves the table absent
++MINOR | docs/stories/secrets-module/follow-ups.md:+ (MediaDownloadStallTest entry) | (d) the cause stated here is wrong and the log contradicts it. 1) "The only stop in that path is the state_agent" is false: the failing test calls `with_recheck/1` (media_download_stall_test.exs:1305-1321), which starts a second linked Agent `calls` and registers `if Process.alive?(calls), do: Agent.stop(calls)` in on_exit, with the same check-then-act race. 2) "probably a secondary symptom that masks the first failure" is contradicted by ci-integration-run2.log:15258-15265: ExUnit reports body failures and on_exit failures together, and only the on_exit `GenServer.stop ... no process` is listed, so the test body passed. 3) A linked non-trapping Agent also dies on a normal test end, because the ExUnit test process exits with `:shutdown`, not `:normal` (I did not check the ExUnit source locally; the comment at l.150-155 claims the opposite). If so, the alive?/stop race exists on EVERY run and load only widens it | rewrite the entry: two linked Agents (state_agent l.~157, calls l.1320) and the same alive?-then-stop race. State that the body passed, and that the cause is not proven. The brief allowed a local fix: replace both stops with a stop that tolerates an already dead process (catch :exit noproc), or use start_supervised!
++INFO | docs/stories/secrets-module/follow-ups.md:+ (Item 4 second occurrence) | (d) the hypotheses are correctly marked as such, not as a cause. Two wording problems: "again after a long request series" does not fit AC3(d), where the 401 follows one createRoom with 50 invitees (SQL provisioning, not 2000 HTTP calls); and the denylist ETS table is `:nebu_http_token_denylist` (token_denylist.ex:68), while `invalidated_tokens` is the PG table | change to "after a createRoom with 50 invitees" and name `:nebu_http_token_denylist` as the ETS cache
++INFO | server/test/nebu/oauth/oauth_test_support.exs:135-175 | (c) verified, no change needed. `isolate_rate_limits!/0` is safe with an absent table both on entry and in its on_exit: `clear_buckets/0` checks `:ets.whereis` first, and `rl_snapshot`/`rl_restore` only touch the env. A whereis-then-delete_all_objects TOCTOU remains, but only with a concurrent owner exit (async modules); not reachable from on_exit, because the test process is already down by then | none
++INFO | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:48-59 | `drop/1` / `rows/1` already check `:ets.whereis` AND rescue ArgumentError. The rescue swallows the race, which is fine for cleanup, but in `rows/1` it also turns any table-gone race into a passing `== []` | optional: keep only the whereis guard in `rows/1`, so an assertion lookup is not hidden twice
++INFO | _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md | prescan has no MAJOR/MINOR/HINT lines | none
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-previous.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-previous.md
+new file mode 100644
+index 00000000..8c9f4361
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/code-review-previous.md
+@@ -0,0 +1,8 @@
++# code-review — cycle 0
++MINOR | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:40-45,121-133 | (a) the guard makes the exit-contract test vacuous. The new setup forces the test process to own the table, so the table is ALWAYS gone when the registered-first on_exit runs, `rows/1` always returns [] and `rows(leak_key) == []` / `rows("127.0.0.1") == []` can never fail. Moduledoc contract bullet 3 ("on exit the bucket table is EMPTY again", the item-9 fix against frozen-clock rows leaking) is no longer tested: removing `clear_buckets()` from the helper's on_exit leaves the module green | in this one test, let a long-lived process own the table (spawn an owner that waits for a message and stop it in the last on_exit, or `:ets.give_away`), and assert `:ets.whereis(@table) != :undefined` before the row checks. The absent-table cases are covered by the 2 new tests
++MINOR | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:40-45 | (b) the setup deletes the node-global table (the boot-time owner from application.ex:49 is lost for the rest of the run) and never restores a long-lived owner. After this module the table is always absent, and it is re-created lazily by whichever test process touches it next. That is the exact hazard this run fixes, and the module now adds it for every later module, not only after rate_limit_sweeper_test. Checked: the later setups with an unguarded `delete_all_objects` (rate_limit_sweeper_test:23, device_key_directory_claim_budget_test:24) call `init_table()` first, so nothing breaks today, and async: false is set | add a setup on_exit that re-creates the table in a long-lived process (e.g. let the RateLimitSweeper GenServer own it through a `sweep_idle` run in that process), or record in follow-ups.md that this module deliberately leaves the table absent
++MINOR | docs/stories/secrets-module/follow-ups.md:+ (MediaDownloadStallTest entry) | (d) the cause stated here is wrong and the log contradicts it. 1) "The only stop in that path is the state_agent" is false: the failing test calls `with_recheck/1` (media_download_stall_test.exs:1305-1321), which starts a second linked Agent `calls` and registers `if Process.alive?(calls), do: Agent.stop(calls)` in on_exit, with the same check-then-act race. 2) "probably a secondary symptom that masks the first failure" is contradicted by ci-integration-run2.log:15258-15265: ExUnit reports body failures and on_exit failures together, and only the on_exit `GenServer.stop ... no process` is listed, so the test body passed. 3) A linked non-trapping Agent also dies on a normal test end, because the ExUnit test process exits with `:shutdown`, not `:normal` (I did not check the ExUnit source locally; the comment at l.150-155 claims the opposite). If so, the alive?/stop race exists on EVERY run and load only widens it | rewrite the entry: two linked Agents (state_agent l.~157, calls l.1320) and the same alive?-then-stop race. State that the body passed, and that the cause is not proven. The brief allowed a local fix: replace both stops with a stop that tolerates an already dead process (catch :exit noproc), or use start_supervised!
++INFO | docs/stories/secrets-module/follow-ups.md:+ (Item 4 second occurrence) | (d) the hypotheses are correctly marked as such, not as a cause. Two wording problems: "again after a long request series" does not fit AC3(d), where the 401 follows one createRoom with 50 invitees (SQL provisioning, not 2000 HTTP calls); and the denylist ETS table is `:nebu_http_token_denylist` (token_denylist.ex:68), while `invalidated_tokens` is the PG table | change to "after a createRoom with 50 invitees" and name `:nebu_http_token_denylist` as the ETS cache
++INFO | server/test/nebu/oauth/oauth_test_support.exs:135-175 | (c) verified, no change needed. `isolate_rate_limits!/0` is safe with an absent table both on entry and in its on_exit: `clear_buckets/0` checks `:ets.whereis` first, and `rl_snapshot`/`rl_restore` only touch the env. A whereis-then-delete_all_objects TOCTOU remains, but only with a concurrent owner exit (async modules); not reachable from on_exit, because the test process is already down by then | none
++INFO | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:48-59 | `drop/1` / `rows/1` already check `:ets.whereis` AND rescue ArgumentError. The rescue swallows the race, which is fine for cleanup, but in `rows/1` it also turns any table-gone race into a passing `== []` | optional: keep only the whereis guard in `rows/1`, so an assertion lookup is not hidden twice
++INFO | _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md | prescan has no MAJOR/MINOR/HINT lines | none
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.digest
+new file mode 100644
+index 00000000..78211630
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md
+new file mode 100644
+index 00000000..bd329aec
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 165 added lines, 7 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/reviewed-tree.txt
+new file mode 100644
+index 00000000..adfe1ce7
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-fu/reviewed-tree.txt
+@@ -0,0 +1 @@
++b3eb4ba7b6780109489970064a956336b1694971
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 40f8d615..443f7e52 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -203,5 +203,5 @@ LESSON: an `on_exit` (or `after`) cleanup of a LAZILY created ETS table must be
+ 
+ OPEN, NOT ours, not touched:
+ 
+-- `MediaDownloadStallTest` "stall robustness ... a failed wait still releases its slot (ceiling of 1 stays usable)" (`media_download_stall_test.exs:1358`): `GenServer.stop(pid, :normal, :infinity)` exits with "no process" in on_exit. The only stop in that path is the `state_agent` of the module setup (`if Process.alive?(state_agent), do: Agent.stop(state_agent)`, ~l.152): a check-then-act race, the agent is linked to the test process and dies with it when the test exits abnormally (e.g. the test body failed under load), between `alive?` and `stop`. So the on_exit error is probably a secondary symptom that masks the first failure of the same test; not proven. A guard (`try ... catch :exit, _ -> :ok`) is local, but would hide the primary failure order; needed: the failure output of the test body of the next flaky run.
++- `MediaDownloadStallTest` "stall robustness ... a failed wait still releases its slot (ceiling of 1 stays usable)" (`media_download_stall_test.exs:1358`): in the integration run 2 (`ci-integration-run2.log` ~15258-15265) ONLY an on_exit failure is listed for this test, `GenServer.stop(pid, :normal, :infinity)` exits with "no process"; ExUnit reports body and on_exit failures together, so the test BODY passed in that run. Proven by the code: this test has TWO linked Agents that are stopped in an on_exit with the same check-then-act pattern (`if Process.alive?(x), do: Agent.stop(x)`): the `state_agent` of the module setup (~l.152-157) and the `calls` agent started by `with_recheck/1` (~l.1305-1321, stop registered ~l.1320). Either stop can exit with "no process" when the agent dies between `alive?` and `stop`. NOT proven: why the agent is already dead in on_exit (candidate, unchecked: a linked, non-trapping Agent dies together with the ExUnit test process, which may exit with `:shutdown` also on a normal test end, so the race could exist on every run and load only widen it; the comment at ~l.150-155 claims the opposite) and which of the two stops raised in run 2 (the log line carries no agent name). A local fix is possible (stop that tolerates an already dead process via `catch :exit, _`, or `start_supervised!`), not done: out of scope of this run, needed first: the stacktrace of the failing on_exit of the next flaky run.
+ - `MembershipWriteLimitsHttpTest` AC3 (d), mid-test 401 `M_UNKNOWN_TOKEN`: added as the second occurrence to the "Item 4" entry of the test-flake-hardening section above, with the common hypothesis to instrument.
+diff --git a/server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs b/server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs
+index 0345ba37..41bfc8d9 100644
+--- a/server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs
++++ b/server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs
+@@ -37,6 +37,15 @@ defmodule Nebu.TestHygiene.RateLimitIsolationHelperTest do
+   # runs in a separate process). So the table is dropped here, deterministically, and re-created by the test process: every test of this
+   # module runs in the worst case (table owned by the test process, absent in its on_exit). Every cleanup below must therefore tolerate an
+   # absent table (`drop/1`, `rows/1`); the helper under test must as well.
++  #
++  # The node-global table must not stay absent for the modules that run after this one (the boot-time owner of application.ex is lost
++  # as soon as the table is deleted below): `setup_all` registers an `on_exit` that runs once after the LAST test of this module and
++  # hands the table to a process that outlives every test (`ensure_long_lived_owner/0`).
++  setup_all do
++    on_exit(&ensure_long_lived_owner/0)
++    :ok
++  end
++
+   setup do
+     if :ets.whereis(@table) != :undefined, do: :ets.delete(@table)
+     RateLimit.init_table()
+@@ -52,10 +61,55 @@ defmodule Nebu.TestHygiene.RateLimitIsolationHelperTest do
+     ArgumentError -> :ok
+   end
+ 
++  # no rescue: a lookup that races a vanishing table must fail an assertion, not turn into a passing `== []`
+   defp rows(key) do
+     if :ets.whereis(@table) != :undefined, do: :ets.lookup(@table, key), else: []
+-  rescue
+-    ArgumentError -> []
++  end
++
++  # A process that creates the named table and lives until told to stop (`stop_owner/1`), i.e. a long-lived owner like the boot-time one.
++  defp start_owner do
++    parent = self()
++
++    pid =
++      spawn(fn ->
++        RateLimit.init_table()
++        send(parent, {:owner_ready, self()})
++
++        receive do
++          :stop -> :ok
++        end
++      end)
++
++    receive do
++      {:owner_ready, ^pid} -> pid
++    after
++      5_000 -> raise "table owner did not start"
++    end
++  end
++
++  # stops the owner and waits until it (and with it its table) is gone, so the next `setup` never races a dying table
++  defp stop_owner(pid) do
++    ref = Process.monitor(pid)
++    send(pid, :stop)
++
++    receive do
++      {:DOWN, ^ref, :process, ^pid, _} -> :ok
++    after
++      5_000 -> raise "table owner did not stop"
++    end
++  end
++
++  # restores the long-lived owner for later modules, unless some long-lived process already owns the table
++  defp ensure_long_lived_owner do
++    case :ets.whereis(@table) do
++      :undefined ->
++        # never stopped: this is the owner the rest of the run (and the next modules) rely on
++        _owner = start_owner()
++        :ok
++
++      _ref ->
++        :ok
++    end
+   end
+ 
+   # called through apply/3: a missing helper fails the TEST (right reason), it never aborts the compile under --warnings-as-errors
+@@ -122,17 +176,25 @@ defmodule Nebu.TestHygiene.RateLimitIsolationHelperTest do
+     leak_key = {:hygiene_leak, System.unique_integer([:positive])}
+     tier = :"rate_limit_zz_#{System.unique_integer([:positive])}"
+ 
++    # A LONG-LIVED process owns the table in this test (like the boot-time owner), so it still exists when the on_exit of the helper
++    # under test and the check below run: the row checks are real. Without it the owner (the test process) is gone by then and the
++    # checks would be vacuous (removing `clear_buckets()` from the helper's on_exit would stay green).
++    :ets.delete(@table)
++    owner = start_owner()
++
+     # registered FIRST, so it runs LAST (on_exit is LIFO): it sees the state after the cleanup of the helper under test.
+     # The seams are restored in `after` even when an assertion fails, so a red helper can not poison the rest of the run.
+     on_exit(fn ->
+       try do
+         assert snapshot() == before, "a limiter seam leaked out of the test (application env / OS env)"
++        assert :ets.whereis(@table) != :undefined, "the table must still exist (long-lived owner): the row checks below are not vacuous"
+         assert rows(leak_key) == [], "a bucket row leaked out of the test"
+         assert rows("127.0.0.1") == [], "the shared IP bucket leaked out of the test"
+       after
+         restore!(before)
+         drop(leak_key)
+         drop("127.0.0.1")
++        stop_owner(owner)
+       end
+     end)
+ 

@@ -169,6 +169,17 @@ defmodule Nebu.Compliance.AuditWriter do
   # exactly ONE row after the commit (target_type "room", metadata: changed_keys (only the ten v10 keys), users_changed (at most 50, sorted), users_changed_count,
   # other_keys_changed_count when client-chosen keys changed: their names are never recorded, so no client free text).
   # Best effort (the moderation precedent, follow-up fs): a failing writer never undoes the change. No row for the no-op, a refusal, createRoom or an upgrade.
+  # admin_login_refused, compliance_group_claim_changed added for secrets-module/compliance-admin-login:
+  # a sign-in whose token satisfies BOTH the admin and the compliance claim is refused (one row, metadata reason "both_claims", no claim value),
+  # and a saved change of the compliance claim pair on the role mapping page (one row, target server_config). Dropping one would silently vanish the event.
+  # secret_put, secret_revoked, secret_revealed, secret_write_rejected, secret_env_conflict
+  # added for secrets-module/secrets-foundation (AC10, ADR-033 §6) — Nebu.Secrets writes one
+  # row per put / revoke / reveal, one for an ENV-authoritative write that was rejected, and
+  # Nebu.Secrets.Boot.audit_conflicts/0 writes one per secret whose ENV value and active DB
+  # version differ (actor "system:secrets"). Metadata is name + version + fingerprint only
+  # (never a value or ciphertext). Same documented footgun as every other entry above —
+  # dropping one would silently vanish that event from the compliance record while the
+  # secret change itself still commits.
   @known_actions ~w(
     admin_login
     admin_login_failed
@@ -244,6 +255,13 @@ defmodule Nebu.Compliance.AuditWriter do
     oidc_refresh_mode_changed
     log_settings_changed
     session_lifetime_changed
+    secret_put
+    secret_revoked
+    secret_revealed
+    secret_write_rejected
+    secret_env_conflict
+    admin_login_refused
+    compliance_group_claim_changed
   )
 
   # Configurable repo for test injection. Production uses Nebu.Repo.

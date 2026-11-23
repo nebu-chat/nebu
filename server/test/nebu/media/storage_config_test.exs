@@ -238,7 +238,7 @@ defmodule Nebu.Media.StorageConfigTest do
   use ExUnit.Case, async: false
 
   alias Nebu.Media.StorageConfig
-  alias Nebu.Web.SecretBox
+  alias Nebu.Secrets.TestSupport, as: S
 
   @pg_group "nebu_media_storage_config"
 
@@ -370,15 +370,13 @@ defmodule Nebu.Media.StorageConfigTest do
   # AT2 — AC4: env-var fallback when no row exists, secrets masked
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT2: get/0 with no row but NEBU_MEDIA_STORAGE_*/NEBU_S3_REGION env vars set falls back to them, masked" do
+  test "AT2: get/0 with no row but NEBU_MEDIA_STORAGE_*/NEBU_S3_REGION env vars set falls back to them; it never carries a credential" do
     Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
       %{
         "NEBU_MEDIA_STORAGE_ENDPOINT" => "s3.example.internal:9000",
         "NEBU_MEDIA_STORAGE_BUCKET" => "custom-bucket",
         "NEBU_S3_REGION" => "eu-central-1",
-        "NEBU_MEDIA_STORAGE_USE_SSL" => "true",
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "env-access-key-1234",
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => "env-secret-key-5678"
+        "NEBU_MEDIA_STORAGE_USE_SSL" => "true"
       }
     end)
 
@@ -391,141 +389,102 @@ defmodule Nebu.Media.StorageConfigTest do
     assert result.s3_key_prefix_template == "{media_id}"
     assert result.archive_bucket == nil
 
-    assert result.access_key == masked("env-access-key-1234")
-    assert result.secret_key == masked("env-secret-key-5678")
-    refute result.access_key == "env-access-key-1234"
-    refute result.secret_key == "env-secret-key-5678"
+    assert result.access_key == nil
+    assert result.secret_key == nil
   end
 
   # ════════════════════════════════════════════════════════════════════════
-  # AT3 — AC4: Docker-secret-file precedence over the plain env var
+  # AT3 — story media-storage-consumes-secrets (AC2/AC6): the credentials are not part of get/0 at all, whatever the
+  # Secrets store holds, and the removed credential variables of the env reader seam are ignored
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT3: get/0 prefers a Docker-secret-file access/secret key over the plain env var when both are present" do
-    access_key_path = write_secret_file!("file-based-access-key-9999\n")
-    secret_key_path = write_secret_file!("file-based-secret-key-8888\n")
+  test "AT3: get/0 never carries a credential: not from the Secrets store, not from the removed env variables of the seam" do
+    S.isolate!()
+    S.set_env!(%{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "secrets-access-key-9999", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "secrets-secret-key-8888"})
 
     Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
-      %{
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE" => access_key_path,
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "plain-value-should-lose-0000",
-        "NEBU_MEDIA_STORAGE_SECRET_KEY_FILE" => secret_key_path,
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => "plain-value-should-lose-1111"
-      }
+      %{"NEBU_MEDIA_STORAGE_ACCESS_KEY" => "removed-variable-value-0000", "NEBU_MEDIA_STORAGE_SECRET_KEY" => "removed-variable-value-1111"}
     end)
 
     result = StorageConfig.get()
 
-    # File content is trimmed of its trailing newline (mirrors runtime.exs's
-    # `File.read!() |> String.trim()`), so the last 4 chars are "9999"/"8888".
-    assert result.access_key == masked("file-based-access-key-9999")
-    assert result.secret_key == masked("file-based-secret-key-8888")
-    refute result.access_key == masked("plain-value-should-lose-0000")
-    refute result.secret_key == masked("plain-value-should-lose-1111")
+    assert result.access_key == nil
+    assert result.secret_key == nil
+    refute inspect(result) =~ "9999"
+    refute inspect(result) =~ "8888"
+    refute inspect(result) =~ "removed-variable-value"
   end
 
   # ════════════════════════════════════════════════════════════════════════
-  # AT4 — AC3: encryption round-trip via the REAL Nebu.Web.SecretBox
+  # AT4 — story media-storage-consumes-secrets (AC3): upsert/1 does not accept credentials
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT4: upsert/1 with access_key/secret_key persists SecretBox-encrypted ciphertext, and get_for_connection/0 decrypts it back",
-       %{store: store} do
-    with_admin_secret_at_rest("storage-config-test-at-rest-key", fn ->
-      ensure_started()
+  test "AT4: upsert/1 with access_key and/or secret_key is {:error, :use_secrets_module}: nothing is written or audited",
+       %{calls: calls, audit_bucket: audit_bucket} do
+    ensure_started()
 
-      plaintext_access = "AKIAABCDEFGH1234"
-      plaintext_secret = "supersecretsecretkeyvalue5678"
+    for fields <- [%{access_key: "AKIAABCDEFGH1234"}, %{secret_key: "supersecretsecretkeyvalue5678"}, %{access_key: "AKIAABCDEFGH1234", secret_key: "supersecretsecretkeyvalue5678", bucket: "b"}] do
+      assert {:error, :use_secrets_module} = StorageConfig.upsert(fields)
+    end
 
-      assert :ok =
-               StorageConfig.upsert(%{access_key: plaintext_access, secret_key: plaintext_secret})
-
-      stored = Agent.get(store, & &1)
-
-      refute stored["access_key_encrypted"] == plaintext_access
-      refute stored["secret_key_encrypted"] == plaintext_secret
-
-      assert {:ok, plaintext_access} == SecretBox.decrypt(stored["access_key_encrypted"])
-      assert {:ok, plaintext_secret} == SecretBox.decrypt(stored["secret_key_encrypted"])
-
-      conn = StorageConfig.get_for_connection()
-      assert conn.access_key == plaintext_access
-      assert conn.secret_key == plaintext_secret
-    end)
+    assert Agent.get(calls, & &1.writer) == 0
+    assert Agent.get(audit_bucket, & &1) == []
   end
 
   # ════════════════════════════════════════════════════════════════════════
-  # AT5 — AC8: get/0 never returns plaintext, even immediately after upsert
+  # AT5 — AC2: get_for_connection/0 hands out Secret handles (never a cleartext) of what Nebu.Secrets resolves
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT5: get/0 never returns the plaintext access_key/secret_key even immediately after upsert/1 on the same process",
-       %{store: store} do
-    with_admin_secret_at_rest("storage-config-test-at-rest-key-2", fn ->
-      ensure_started()
+  test "AT5: get_for_connection/0 carries the credentials as redacted Secret handles, get/0 carries none, the ETS cache holds neither" do
+    S.isolate!()
+    S.set_env!(%{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "AKIAZZZZZZZZ7777", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "another-super-secret-value-9999"})
+    ensure_started()
 
-      plaintext_access = "AKIAZZZZZZZZ7777"
-      plaintext_secret = "another-super-secret-value-9999"
+    conn = StorageConfig.get_for_connection()
 
-      assert :ok =
-               StorageConfig.upsert(%{access_key: plaintext_access, secret_key: plaintext_secret})
+    assert Nebu.Secrets.Secret.expose(conn.access_key) == "AKIAZZZZZZZZ7777"
+    assert Nebu.Secrets.Secret.expose(conn.secret_key) == "another-super-secret-value-9999"
+    refute inspect(conn) =~ "AKIAZZZZZZZZ7777"
+    refute inspect(conn) =~ "another-super-secret-value-9999"
 
-      result = StorageConfig.get()
+    result = StorageConfig.get()
+    assert result.access_key == nil and result.secret_key == nil
 
-      assert result.access_key == masked(plaintext_access)
-      assert result.secret_key == masked(plaintext_secret)
-
-      refute result.access_key == plaintext_access
-      refute result.secret_key == plaintext_secret
-
-      stored = Agent.get(store, & &1)
-      refute result.access_key == stored["access_key_encrypted"]
-      refute result.secret_key == stored["secret_key_encrypted"]
-    end)
+    table = :ets.tab2list(:nebu_media_storage_config)
+    refute S.contains?(table, "AKIAZZZZZZZZ7777")
+    refute S.contains?(table, "another-super-secret-value-9999")
+    refute S.contains?(table, "Nebu.Secrets.Secret")
   end
 
   # ════════════════════════════════════════════════════════════════════════
-  # AT6 — AC6: partial update leaves untouched fields (incl. secrets) alone
+  # AT6 — AC6: partial update leaves untouched fields alone
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT6: upsert/1 with only endpoint/bucket leaves a previously-saved access_key/secret_key untouched",
+  test "AT6: upsert/1 with only endpoint/bucket writes a genuine partial column set (no credential column, no target change time for an unchanged target)",
        %{calls: calls} do
-    with_admin_secret_at_rest("storage-config-test-at-rest-key-3", fn ->
-      ensure_started()
+    ensure_started()
 
-      original_access = "AKIA-ORIGINAL-0001"
-      original_secret = "ORIGINAL-SECRET-VALUE-0002"
+    # M-3 fix (epic security review, 2026-07-20): endpoint is now validated
+    # via the shared Nebu.Media.SSRF.checked_target/1 guard on the persist
+    # path, same as test_connection/1 — literal public IPs (no live DNS
+    # lookup needed, mirroring webhook_delivery_test.exs's own convention)
+    # instead of the bare made-up hostnames this test used before the fix.
+    assert :ok = StorageConfig.upsert(%{endpoint: "93.184.216.34:9000"})
+    assert "target_changed_at" in Agent.get(calls, & &1.last_write_columns)
 
-      # M-3 fix (epic security review, 2026-07-20): endpoint is now validated
-      # via the shared Nebu.Media.SSRF.checked_target/1 guard on the persist
-      # path, same as test_connection/1 — literal public IPs (no live DNS
-      # lookup needed, mirroring webhook_delivery_test.exs's own convention)
-      # instead of the bare made-up hostnames this test used before the fix.
-      assert :ok =
-               StorageConfig.upsert(%{
-                 access_key: original_access,
-                 secret_key: original_secret,
-                 endpoint: "93.184.216.34:9000"
-               })
+    assert :ok = StorageConfig.upsert(%{endpoint: "93.184.216.34:9000", bucket: "new-bucket"})
 
-      # (media-storage-uses-admin-config, fix B: a CHANGED endpoint now needs both keys in the same save, so the second
-      # save keeps the endpoint and changes the bucket: the stored keys stay untouched.)
-      assert :ok = StorageConfig.upsert(%{endpoint: "93.184.216.34:9000", bucket: "new-bucket"})
+    # The partial-column-set write for the SECOND upsert must only mention what was submitted: a genuine partial UPDATE,
+    # not a read-modify-write-the-whole-row; the endpoint did not change, so no target change time is written either.
+    last_columns = Agent.get(calls, & &1.last_write_columns)
+    refute "access_key_encrypted" in last_columns
+    refute "secret_key_encrypted" in last_columns
+    refute "target_changed_at" in last_columns
+    assert Enum.sort(last_columns) == ["bucket", "endpoint"]
 
-      # The partial-column-set write for the SECOND upsert must not even
-      # mention the secret-ciphertext columns — proving this is a genuine
-      # partial UPDATE, not a read-modify-write-the-whole-row that happens to
-      # preserve values by re-writing them.
-      last_columns = Agent.get(calls, & &1.last_write_columns)
-      refute "access_key_encrypted" in last_columns
-      refute "secret_key_encrypted" in last_columns
-
-      conn = StorageConfig.get_for_connection()
-      assert conn.access_key == original_access
-      assert conn.secret_key == original_secret
-
-      result = StorageConfig.get()
-      assert result.endpoint == "93.184.216.34:9000"
-      assert result.bucket == "new-bucket"
-    end)
+    result = StorageConfig.get()
+    assert result.endpoint == "93.184.216.34:9000"
+    assert result.bucket == "new-bucket"
   end
 
   # ════════════════════════════════════════════════════════════════════════
@@ -584,36 +543,27 @@ defmodule Nebu.Media.StorageConfigTest do
 
   test "AT9: upsert/1 writes a media_storage_config_updated audit entry with changed_fields naming only the fields that changed, no old_value/new_value",
        %{audit_bucket: audit_bucket} do
-    with_admin_secret_at_rest("storage-config-test-at-rest-key-4", fn ->
-      ensure_started()
+    ensure_started()
 
-      assert :ok =
-               StorageConfig.upsert(%{
-                 access_key: "AKIA-BASELINE-0001",
-                 secret_key: "BASELINE-SECRET-0002"
-               })
+    assert :ok = StorageConfig.upsert(%{bucket: "baseline-bucket", region: "eu-west-1"})
+    assert :ok = StorageConfig.upsert(%{bucket: "only-bucket-change"})
 
-      assert :ok = StorageConfig.upsert(%{bucket: "only-bucket-change"})
+    rows = Agent.get(audit_bucket, & &1)
+    assert length(rows) == 2, "expected exactly two audit rows, got #{length(rows)}"
 
-      rows = Agent.get(audit_bucket, & &1)
-      assert length(rows) == 2, "expected exactly two audit rows, got #{length(rows)}"
+    [second_row, first_row] = rows
 
-      [second_row, first_row] = rows
+    assert first_row.action == "media_storage_config_updated"
+    assert second_row.action == "media_storage_config_updated"
 
-      assert first_row.action == "media_storage_config_updated"
-      assert second_row.action == "media_storage_config_updated"
+    assert Enum.sort(first_row.metadata.changed_fields) == Enum.sort([:bucket, :region])
 
-      assert Enum.sort(first_row.metadata.changed_fields) ==
-               Enum.sort([:access_key, :secret_key])
+    refute Map.has_key?(first_row.metadata, :old_value)
+    refute Map.has_key?(first_row.metadata, :new_value)
 
-      refute Map.has_key?(first_row.metadata, :old_value)
-      refute Map.has_key?(first_row.metadata, :new_value)
-
-      assert second_row.metadata.changed_fields == [:bucket]
-      refute :access_key in second_row.metadata.changed_fields
-      refute Map.has_key?(second_row.metadata, :old_value)
-      refute Map.has_key?(second_row.metadata, :new_value)
-    end)
+    assert second_row.metadata.changed_fields == [:bucket]
+    refute Map.has_key?(second_row.metadata, :old_value)
+    refute Map.has_key?(second_row.metadata, :new_value)
   end
 
   # ════════════════════════════════════════════════════════════════════════
@@ -621,16 +571,14 @@ defmodule Nebu.Media.StorageConfigTest do
   # ════════════════════════════════════════════════════════════════════════
 
   test "AT10: a second node's cache reflects an upsert via the :pg broadcast without calling get/0 a second time on the writing node" do
-    with_admin_secret_at_rest("storage-config-test-at-rest-key-5", fn ->
-      ensure_started()
-      ensure_pg()
-      :pg.join(@pg_group, self())
-      on_exit(fn -> :pg.leave(@pg_group, self()) end)
+    ensure_started()
+    ensure_pg()
+    :pg.join(@pg_group, self())
+    on_exit(fn -> :pg.leave(@pg_group, self()) end)
 
-      assert :ok = StorageConfig.upsert(%{bucket: "pg-broadcast-bucket"})
+    assert :ok = StorageConfig.upsert(%{bucket: "pg-broadcast-bucket"})
 
-      assert_receive {:invalidate_media_storage_config}, 500
-    end)
+    assert_receive {:invalidate_media_storage_config}, 500
   end
 
   # ════════════════════════════════════════════════════════════════════════
@@ -662,21 +610,17 @@ defmodule Nebu.Media.StorageConfigTest do
   end
 
   # ════════════════════════════════════════════════════════════════════════
-  # AT12 — AC3: SecretBox.encrypt/1 fails closed; upsert/1 must not swallow it
+  # AT12 — AC3: with no at-rest / root secret configured a credential save is still just :use_secrets_module: this module
+  # never reaches SecretBox for a credential (the Secrets module encrypts, fail closed)
   # ════════════════════════════════════════════════════════════════════════
 
-  test "AT12: SecretBox.encrypt/1 raises (fail-closed) if the at-rest secret is unset when upsert/1 is called with a secret field",
+  test "AT12: upsert/1 with a credential never touches SecretBox: no raise without an at-rest secret, nothing written",
        %{calls: calls} do
     with_no_at_rest_secret(fn ->
-      assert_raise RuntimeError, ~r/SecretBox key unavailable/, fn ->
-        # (both keys: a lone key is `{:error, :key_pair_required}` before it is ever encrypted)
-        StorageConfig.upsert(%{access_key: "AKIA-SHOULD-NEVER-BE-STORED-0000", secret_key: "secret-should-never-be-stored-0000"})
-      end
+      assert {:error, :use_secrets_module} =
+               StorageConfig.upsert(%{access_key: "AKIA-SHOULD-NEVER-BE-STORED-0000", secret_key: "secret-should-never-be-stored-0000"})
 
-      # The raise must propagate BEFORE any DB write — upsert/1 must not
-      # swallow it into a stored-plaintext or empty-ciphertext fallback.
-      assert Agent.get(calls, & &1.writer) == 0,
-             "no DB write may happen when SecretBox.encrypt/1 fails closed"
+      assert Agent.get(calls, & &1.writer) == 0
     end)
   end
 
@@ -719,6 +663,47 @@ defmodule Nebu.Media.StorageConfigTest do
     # No manual admin action should be required to recover the correct
     # config after a crash — a subsequent get/0 repopulates transparently.
     assert StorageConfig.get().bucket == "nebu-media"
+  end
+
+  # ════════════════════════════════════════════════════════════════════════
+  # secretbox-v2 (code-review M1): an unreadable NEBU_INTERNAL_SECRET_PREVIOUS_FILE
+  # must neither crash-loop this supervised process nor leak the path/ciphertext
+  # in the degraded-mode log line.
+  # ════════════════════════════════════════════════════════════════════════
+
+  test "secretbox-v2 M1: a missing NEBU_INTERNAL_SECRET_PREVIOUS_FILE during get/0 and the TTL refresh does not crash (no secret is read there) and the path is not logged",
+       %{store: store} do
+    Agent.update(store, fn _ -> %{"bucket" => "m1-bucket", "set_at" => System.system_time(:millisecond)} end)
+
+    previous = System.get_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE")
+
+    missing = Path.join(System.tmp_dir!(), "nebu-m1-missing-previous-#{System.unique_integer([:positive])}")
+
+    System.put_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE", missing)
+
+    on_exit(fn ->
+      case previous do
+        nil -> System.delete_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE")
+        val -> System.put_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE", val)
+      end
+    end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        ensure_started()
+        pid = Process.whereis(Nebu.Media.StorageConfig)
+
+        # get/0 and get_for_connection/0 must not raise
+        assert StorageConfig.get().bucket == "m1-bucket"
+        assert is_map(StorageConfig.get_for_connection())
+
+        # the TTL tick must not crash the process (same pid: no restart)
+        send(pid, :ttl_tick)
+        :sys.get_state(pid)
+        assert Process.whereis(Nebu.Media.StorageConfig) == pid
+      end)
+
+    refute log =~ missing
   end
 
   # ════════════════════════════════════════════════════════════════════════
@@ -826,9 +811,7 @@ defmodule Nebu.Media.StorageConfigTest do
                    endpoint: blocked_endpoint,
                    bucket: "some-bucket",
                    region: "us-east-1",
-                   use_ssl: false,
-                   access_key: "AKIA1234",
-                   secret_key: "secret1234"
+                   use_ssl: false
                  }),
                "expected #{blocked_endpoint} to be rejected as :invalid_endpoint (M-2 fix)"
 
@@ -1176,17 +1159,12 @@ defmodule Nebu.Media.StorageConfigTest do
       ensure_started()
       Application.put_env(:nebu_http, :media_storage_allow_private_endpoints, true)
 
-      # a changed endpoint needs both keys in the same save (media-storage-uses-admin-config, fix B), encrypted for the write
-      with_admin_secret_at_rest("storage-config-test-at-rest-key-cgnat", fn ->
-        assert :ok =
-                 StorageConfig.upsert(%{
-                   endpoint: "100.126.127.4:443",
-                   access_key: "AKIA-CGNAT-0001",
-                   secret_key: "CGNAT-SECRET-0002",
-                   iam_endpoint: "https://100.126.127.4:4443/iam",
-                   sts_endpoint: "https://10.0.0.5:4443/sts"
-                 })
-      end)
+      assert :ok =
+               StorageConfig.upsert(%{
+                 endpoint: "100.126.127.4:443",
+                 iam_endpoint: "https://100.126.127.4:4443/iam",
+                 sts_endpoint: "https://10.0.0.5:4443/sts"
+               })
 
       assert Agent.get(calls, & &1.writer) == 1
     end
@@ -1217,13 +1195,6 @@ defmodule Nebu.Media.StorageConfigTest do
   end
 
   # ── helpers ────────────────────────────────────────────────────────────────
-
-  # Pins the AC8 masked-marker format this file assumes (see moduledoc):
-  # 4 bullet characters followed by the last 4 chars of the plaintext. `nil`
-  # (not this function) represents "genuinely unset".
-  defp masked(plaintext) when is_binary(plaintext) do
-    "••••" <> String.slice(plaintext, -4..-1)
-  end
 
   defp ensure_started do
     case StorageConfig.start_link([]) do
@@ -1263,48 +1234,13 @@ defmodule Nebu.Media.StorageConfigTest do
     end
   end
 
-  # Real temp file for the Docker-secret-file precedence test (AT3) — the
-  # `_FILE`-then-plain resolution is real behavior inside StorageConfig
-  # (mirrors runtime.exs's File.read!/1), so a real file must exist on disk.
-  defp write_secret_file!(content) do
-    path =
-      Path.join(
-        System.tmp_dir!(),
-        "nebu_storage_config_test_#{System.unique_integer([:positive])}.secret"
-      )
-
-    File.write!(path, content)
-    on_exit(fn -> File.rm(path) end)
-    path
-  end
-
-  # Sets the :nebu_http, :admin_secret_at_rest app-env seam SecretBox itself
-  # reads (server/lib/nebu/web/secret_box.ex), restoring whatever value (or
-  # absence) was there before — mirrors the convention already established by
-  # test/nebu/admin/*bootstrap*_test.exs and test/nebu/web/oidc_bootstrap_only_test.exs.
-  # Runs `fun` with the seam set, then restores in an `on_exit` regardless of
-  # test outcome (other test files in this suite may rely on it being unset).
-  defp with_admin_secret_at_rest(secret, fun) do
-    previous = Application.get_env(:nebu_http, :admin_secret_at_rest)
-    Application.put_env(:nebu_http, :admin_secret_at_rest, secret)
-
-    on_exit(fn ->
-      case previous do
-        nil -> Application.delete_env(:nebu_http, :admin_secret_at_rest)
-        val -> Application.put_env(:nebu_http, :admin_secret_at_rest, val)
-      end
-    end)
-
-    fun.()
-  end
-
-  # Forces SecretBox.at_rest_key/0's fail-closed path (AT12): clears the
+  # Forces SecretBox's fail-closed path (AT12): clears the
   # :admin_secret_at_rest app-env seam AND the two real OS env vars it falls
   # back to, so the test is deterministic regardless of the ambient shell/CI
   # environment. Real OS env var mutation here mirrors the accepted
   # release_ssl_test.exs/release_test.exs convention for NEBU_* vars (save +
   # on_exit restore) — distinct from the app-env-fun seams used elsewhere in
-  # this file, and acceptable here because SecretBox.at_rest_key/0 itself (not
+  # this file, and acceptable here because SecretBox itself (not
   # this module) is what defines NEBU_INTERNAL_SECRET/_FILE as its real
   # fallback source; there is no app-env seam for THAT in the existing code.
   defp with_no_at_rest_secret(fun) do
@@ -1336,20 +1272,21 @@ defmodule Nebu.Media.StorageConfigTest do
     fun.()
   end
 
-  # ─── story admin-forms-gate-sweep D4 (follow-up de, Kassandra design review): the stored credentials belong to the stored endpoint ───
+  # ─── story admin-forms-gate-sweep D4 (follow-up de), reworked by media-storage-consumes-secrets (AC9.4): the credentials of the
+  # stored target are never attached to a candidate that is not the stored target ───
 
-  describe "admin-forms-gate-sweep D4: stored credentials only for the stored endpoint" do
+  describe "admin-forms-gate-sweep D4 / AC9.4: stored credentials only for the stored endpoint" do
     setup do
       test_pid = self()
+      S.isolate!()
+      S.set_env!(%{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "STORED-ACCESS-KEY", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "stored-secret-key"})
 
       Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
         %{
           "NEBU_MEDIA_STORAGE_ENDPOINT" => "93.184.216.34:9000",
           "NEBU_MEDIA_STORAGE_BUCKET" => "stored-bucket",
           "NEBU_S3_REGION" => "us-east-1",
-          "NEBU_MEDIA_STORAGE_USE_SSL" => "true",
-          "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "STORED-ACCESS-KEY",
-          "NEBU_MEDIA_STORAGE_SECRET_KEY" => "stored-secret-key"
+          "NEBU_MEDIA_STORAGE_USE_SSL" => "true"
         }
       end)
 
@@ -1363,50 +1300,53 @@ defmodule Nebu.Media.StorageConfigTest do
     end
 
     defp candidate(overrides \\ %{}) do
-      Map.merge(%{endpoint: "93.184.216.34:9000", bucket: "stored-bucket", region: "us-east-1", use_ssl: true, access_key: nil, secret_key: nil}, overrides)
+      Map.merge(%{endpoint: "93.184.216.34:9000", bucket: "stored-bucket", region: "us-east-1", use_ssl: true}, overrides)
     end
 
-    test "blank keys + the stored endpoint and scheme: the stored credentials are used (unchanged behaviour)" do
+    test "the stored endpoint and scheme: the stored credentials are attached as redacted handles" do
       assert :ok = StorageConfig.test_connection(candidate())
       assert_received {:test_connection_called, c}
-      assert c.access_key == "STORED-ACCESS-KEY" and c.secret_key == "stored-secret-key"
+      assert Nebu.Secrets.Secret.expose(c.access_key) == "STORED-ACCESS-KEY"
+      assert Nebu.Secrets.Secret.expose(c.secret_key) == "stored-secret-key"
+      refute inspect(c) =~ "STORED-ACCESS-KEY"
     end
 
     test "the STORED endpoint is compared trimmed (blanks around the stored value do not break the match)" do
       Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
-        %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "  93.184.216.34:9000 ", "NEBU_MEDIA_STORAGE_USE_SSL" => "true", "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "STORED-ACCESS-KEY", "NEBU_MEDIA_STORAGE_SECRET_KEY" => "stored-secret-key"}
+        %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "  93.184.216.34:9000 ", "NEBU_MEDIA_STORAGE_USE_SSL" => "true"}
       end)
 
       assert :ok = StorageConfig.test_connection(candidate())
-      assert_received {:test_connection_called, %{access_key: "STORED-ACCESS-KEY"}}
-    end
-
-    test "blank keys + ANOTHER endpoint: :secret_required, the test function is never called" do
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000"}))
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.34:9001"}))
-      refute_received {:test_connection_called, _}
-    end
-
-    test "blank keys + the same endpoint but the scheme flipped (use_ssl): refused too" do
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate(%{use_ssl: false}))
-      refute_received {:test_connection_called, _}
-    end
-
-    test "ONE blank key counts as blank: a typed key for another endpoint never picks up the stored other one" do
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000", access_key: "typed-access"}))
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000", secret_key: "typed-secret"}))
-      refute_received {:test_connection_called, _}
-    end
-
-    test "typed access AND secret key work for another endpoint and never mix with the stored ones" do
-      assert :ok = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000", access_key: "typed-access", secret_key: "typed-secret"}))
       assert_received {:test_connection_called, c}
-      assert c.access_key == "typed-access" and c.secret_key == "typed-secret"
+      assert Nebu.Secrets.Secret.expose(c.access_key) == "STORED-ACCESS-KEY"
+    end
+
+    test "ANOTHER endpoint: :target_credentials_required, the test function is never called" do
+      assert {:error, :target_credentials_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000"}))
+      assert {:error, :target_credentials_required} = StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.34:9001"}))
+      refute_received {:test_connection_called, _}
+    end
+
+    test "the same endpoint but the scheme flipped (use_ssl): refused too" do
+      assert {:error, :target_credentials_required} = StorageConfig.test_connection(candidate(%{use_ssl: false}))
+      refute_received {:test_connection_called, _}
+    end
+
+    test "credential keys in the candidate are dropped: a typed key for another endpoint never reaches the test function" do
+      assert {:error, :target_credentials_required} =
+               StorageConfig.test_connection(candidate(%{endpoint: "93.184.216.35:9000", access_key: "typed-access", secret_key: "typed-secret"}))
+
+      refute_received {:test_connection_called, _}
+
+      assert :ok = StorageConfig.test_connection(candidate(%{access_key: "typed-access", secret_key: "typed-secret"}))
+      assert_received {:test_connection_called, c}
+      assert Nebu.Secrets.Secret.expose(c.access_key) == "STORED-ACCESS-KEY", "a typed key never replaces the stored credential"
     end
 
     test "the IAM / STS endpoints are not part of the comparison (the test never contacts them)" do
       assert :ok = StorageConfig.test_connection(candidate(%{iam_endpoint: "https://iam.other.example", sts_endpoint: "https://sts.other.example"}))
-      assert_received {:test_connection_called, %{access_key: "STORED-ACCESS-KEY"}}
+      assert_received {:test_connection_called, c}
+      assert Nebu.Secrets.Secret.expose(c.access_key) == "STORED-ACCESS-KEY"
     end
   end
 end

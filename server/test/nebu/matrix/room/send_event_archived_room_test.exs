@@ -228,9 +228,7 @@ defmodule Nebu.Matrix.Room.SendEventArchivedRoomTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(:send_archived_test_db) != :undefined do
-      :ets.delete(:send_archived_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:send_archived_test_db)
 
     :ets.new(:send_archived_test_db, [:named_table, :public, :set])
 
@@ -239,20 +237,14 @@ defmodule Nebu.Matrix.Room.SendEventArchivedRoomTest do
 
     # :NebuTxnDedup — named table created at Application boot.
     # Cannot be deleted/recreated; clear between tests to prevent leakage.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
 
-      if :ets.info(:send_archived_test_db) != :undefined do
-        :ets.delete(:send_archived_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:send_archived_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

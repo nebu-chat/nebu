@@ -256,8 +256,8 @@ variable "internal_secret" {
   sensitive   = true
 
   validation {
-    condition     = length(var.internal_secret) >= 16
-    error_message = "internal_secret must be at least 16 characters. Use 'openssl rand -hex 32' to generate."
+    condition     = length(var.internal_secret) >= 32
+    error_message = "internal_secret must be at least 32 characters (the server refuses to boot with a shorter root secret, ADR-033 section 7). Use 'openssl rand -hex 32' to generate."
   }
 }
 

@@ -436,7 +436,8 @@ defmodule Nebu.Matrix.Session.RefreshSemanticsTest do
       assert row.oidc_refresh_token != before.oidc_refresh_token,
              "AC1: the rotated OIDC RT must replace the stored blob on the SAME row"
 
-      assert {:ok, "oidc-rt-ROTATED-by-idp"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token)
+      aad = Nebu.Web.SecretBox.aad_for("matrix_sessions.oidc_refresh_token", [uid, "SEMAC1"])
+      assert {:ok, "oidc-rt-ROTATED-by-idp"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token, aad: aad)
     end
 
     test "expires_at stays capped at now + ceiling even if the IdP exp is far in the future",
@@ -1103,7 +1104,8 @@ defmodule Nebu.Matrix.Session.RefreshSemanticsTest do
       assert_received {:client_refresh, 200}
       assert [row] = active_rows(uid, "SEMM3")
       refute row.access_token_hash == Store.hash_token(sess.access_token)
-      assert {:ok, "rotated-oidc-rt-m3"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token)
+      aad = Nebu.Web.SecretBox.aad_for("matrix_sessions.oidc_refresh_token", [uid, "SEMM3"])
+      assert {:ok, "rotated-oidc-rt-m3"} = Nebu.Web.SecretBox.decrypt(row.oidc_refresh_token, aad: aad)
     end
   end
 

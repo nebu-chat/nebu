@@ -380,9 +380,7 @@ defmodule Nebu.Web.OidcPlugTest do
       FakeDeactivatedValidator.reset()
 
       # Start from a clean cache table so prior tests cannot leak entries.
-      if :ets.whereis(@provisioned_table) != :undefined do
-        :ets.delete_all_objects(@provisioned_table)
-      end
+      Nebu.Test.Ets.clear_if_present(@provisioned_table)
 
       on_exit(fn ->
         Application.delete_env(:session_manager, :validator_module)
@@ -392,9 +390,7 @@ defmodule Nebu.Web.OidcPlugTest do
           Agent.stop(repo_pid)
         end
 
-        if :ets.whereis(@provisioned_table) != :undefined do
-          :ets.delete_all_objects(@provisioned_table)
-        end
+        Nebu.Test.Ets.clear_if_present(@provisioned_table)
       end)
 
       :ok
@@ -525,9 +521,7 @@ defmodule Nebu.Web.OidcPlugTest do
 
       # Clean cache table so no stale/fresh entry from another test lets this
       # brand-new user_id short-circuit provisioning via the cache-hit path.
-      if :ets.whereis(@provisioned_table) != :undefined do
-        :ets.delete_all_objects(@provisioned_table)
-      end
+      Nebu.Test.Ets.clear_if_present(@provisioned_table)
 
       on_exit(fn ->
         Application.delete_env(:session_manager, :validator_module)
@@ -536,9 +530,7 @@ defmodule Nebu.Web.OidcPlugTest do
           Agent.stop(repo_pid)
         end
 
-        if :ets.whereis(@provisioned_table) != :undefined do
-          :ets.delete_all_objects(@provisioned_table)
-        end
+        Nebu.Test.Ets.clear_if_present(@provisioned_table)
       end)
 
       :ok
@@ -586,15 +578,17 @@ defmodule Nebu.Web.OidcPlugTest do
   describe "token denylist (F-1)" do
     @denylist_table :nebu_http_token_denylist
 
+    # TokenDenylist.revoke/3 also writes `jti:<jti>` / the token hash into the DATABASE table invalidated_tokens (expires_at = exp, one hour,
+    # ON CONFLICT DO NOTHING) and `revoked?/2` falls back to it. A FIXED jti (or an identical token: same claims, same exp second) therefore
+    # outlives the test, the ETS cleanup below and even the run: the next run's "control" step would find the token already revoked.
+    # Every test mints its own identifiers instead of relying on a cleanup.
+    defp uniq, do: "#{System.unique_integer([:positive])}-#{System.os_time(:nanosecond)}"
+
     setup do
-      if :ets.whereis(@denylist_table) != :undefined do
-        :ets.delete_all_objects(@denylist_table)
-      end
+      Nebu.Test.Ets.clear_if_present(@denylist_table)
 
       on_exit(fn ->
-        if :ets.whereis(@denylist_table) != :undefined do
-          :ets.delete_all_objects(@denylist_table)
-        end
+        Nebu.Test.Ets.clear_if_present(@denylist_table)
       end)
 
       :ok
@@ -603,7 +597,8 @@ defmodule Nebu.Web.OidcPlugTest do
     test "a denylisted token (by jti) → 401 M_UNKNOWN_TOKEN even though it verifies",
          %{priv_jwk: priv_jwk} do
       exp = future_exp()
-      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp, "jti" => "tok-1"}
+      jti = "tok-" <> uniq()
+      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp, "jti" => jti}
       token = sign_jwt(claims, priv_jwk)
 
       # Same token is accepted BEFORE revocation (control).
@@ -616,7 +611,7 @@ defmodule Nebu.Web.OidcPlugTest do
       assert ok_conn.assigns[:current_user] == "@kai:#{@server_name}"
 
       # Revoke by jti, then the SAME token must be rejected.
-      Nebu.Web.TokenDenylist.revoke("tok-1", token, exp)
+      Nebu.Web.TokenDenylist.revoke(jti, token, exp)
 
       denied =
         conn(:get, "/_matrix/client/v3/sync")
@@ -637,10 +632,11 @@ defmodule Nebu.Web.OidcPlugTest do
     test "a denylisted token (by jti) → 401 response has NO soft_logout key",
          %{priv_jwk: priv_jwk} do
       exp = future_exp()
-      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp, "jti" => "tok-2"}
+      jti = "tok-" <> uniq()
+      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp, "jti" => jti}
       token = sign_jwt(claims, priv_jwk)
 
-      Nebu.Web.TokenDenylist.revoke("tok-2", token, exp)
+      Nebu.Web.TokenDenylist.revoke(jti, token, exp)
 
       denied =
         conn(:get, "/_matrix/client/v3/sync")
@@ -658,7 +654,7 @@ defmodule Nebu.Web.OidcPlugTest do
     test "a denylisted token (by hash, no jti claim) → 401 M_UNKNOWN_TOKEN",
          %{priv_jwk: priv_jwk} do
       exp = future_exp()
-      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp}
+      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => exp, "nonce" => uniq()}
       token = sign_jwt(claims, priv_jwk)
 
       # No jti in claims → revocation keys on the token hash.
@@ -676,7 +672,7 @@ defmodule Nebu.Web.OidcPlugTest do
 
     test "a valid token assigns access_token + oidc_claims so logout can revoke it",
          %{priv_jwk: priv_jwk} do
-      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => future_exp()}
+      claims = %{"iss" => @issuer, "aud" => @audience, "sub" => "kai", "exp" => future_exp(), "nonce" => uniq()}
       token = sign_jwt(claims, priv_jwk)
 
       conn =

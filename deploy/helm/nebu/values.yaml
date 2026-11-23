@@ -54,6 +54,11 @@ ingress:
 # existingSecret references a pre-created Kubernetes Secret that holds sensitive
 # NEBU_* environment variables (e.g. NEBU_DB_URL, NEBU_INTERNAL_SECRET).
 # Operators must create this Secret before deploying — see NOTES.txt.
+# Optional: NEBU_INTERNAL_SECRET_PREVIOUS (older root secret(s) kept readable during a
+# NEBU_INTERNAL_SECRET rotation, ADR-033 §7) can be added to the same Secret. The same
+# holds for purpose-bound secrets (ADR-033, Nebu.Secrets): SECRETS_VAL_<MODULE>_<FUNCTION>_<NAME>,
+# SECRETS_ALLOW_ENV_OVERWRITE, SECRETS_ALLOW_READ and NEBU_DEPLOYMENT_POSTURE (unset = compliance;
+# SECRETS_ALLOW_READ=true is refused at boot unless the posture is "normal").
 # If name is empty, no secretRef is mounted and server will fail to start.
 existingSecret:
   name: ""

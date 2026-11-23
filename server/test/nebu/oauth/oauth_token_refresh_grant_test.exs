@@ -528,7 +528,7 @@ defmodule Nebu.OAuth.OAuthTokenRefreshGrantTest do
       row = T.row_by_at(body["access_token"])
       refute row["oidc_refresh_token"] == rotated, "never plaintext at rest"
       refute String.contains?(row["oidc_refresh_token"] || "", rotated)
-      assert {:ok, ^rotated} = Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"])
+      assert {:ok, ^rotated} = Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: T.session_rt_aad(row))
 
       T.idp_refresh_ok(s.sub)
       T.refresh!(ctx.cid, body["refresh_token"])

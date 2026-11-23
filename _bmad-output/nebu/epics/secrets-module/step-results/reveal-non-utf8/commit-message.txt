@@ -1,0 +1,13 @@
+fix(secrets-module): refuse to reveal a non-UTF-8 secret instead of leaking it into the crash log (reveal-non-utf8)
+
+Closes the MEDIUM of the secrets-admin-ui security review: Nebu.Secrets.reveal/2 returned
+any bytes a store held, and a non-UTF-8 value made Jason raise an EncodeError whose message
+carries the full plaintext into the LiveView crash log.
+
+reveal/2 now checks String.valid?/1 after the read and before the audit write and returns
+{:error, :not_displayable}: no audit row, no value in the error term or any log line.
+SecretsLive shows a notice that names the rule, never the value; revealed stays nil.
+
+Pipeline: bug run (atdd, test-review, dev 2 cycles, ci-gate, ux-gate, code-review,
+Kassandra CLEAN). Follow-ups (LOW): put/3 has no UTF-8 check of its own (the admin transport
+has), a refused reveal leaves no audit/log trace. See docs/stories/secrets-module/follow-ups.md.

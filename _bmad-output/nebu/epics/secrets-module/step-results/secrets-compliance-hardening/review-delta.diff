@@ -1,0 +1,280 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index fd1f23fd..db8adfed 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,10 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-18
++# [secrets-compliance-hardening] 2026-11-18T17:15Z ci-gate → unit (fast gate, cycle 1) 8389/8389; orchestrator targeted integration on a fresh DB: test/nebu/admin + test/nebu/secrets + oauth_modules_aad_binding 2419/2419; full integration of cycle 0 still valid for the rest (cycle 1 touched only secrets_live/secrets_access/auth public fns + tests)
++# [secrets-compliance-hardening] 2026-11-18T17:10Z dev-story → done (cycle 1)
++# [secrets-compliance-hardening] 2026-11-18T17:04Z security-review → Kassandra CLEAN with 1 LOW (RT ciphertext in LiveView assigns -> crash report); fixed in dev cycle 1 instead of deferring (No-Sensitive-Data-in-Logs law)
++# [secrets-compliance-hardening] 2026-11-18T17:02Z ci-gate-final → full integration ran on the final code (14455/14468, flakes verified alone); since then only 2 doc lines changed, CHANGELOG doc tests re-run 63/63
++# [secrets-compliance-hardening] 2026-11-18T17:02Z code-review → 1 MINOR (docs only: residual of the socket re-check mis-stated in follow-ups.md/CHANGELOG), fixed by the orchestrator, no dev cycle
+ # [secrets-compliance-hardening] 2026-11-18T16:59Z ux-gate → CLEAN
+ # [secrets-compliance-hardening] 2026-11-18T16:58Z ci-gate → full integration 14455/14468 (first attempt EXIT=4: scratchpad override overwritten by an agent, stack never up; rerun), new=11 = RoomTagsTest(10)/RoomKeysBudgetHttpTest(1) load flakes (85/85 alone twice, untouched), 2 pre-existing
+ # [secrets-compliance-hardening] 2026-11-18T16:33Z dev-story → done (cycle 0)
+@@ -179,6 +184,8 @@ completed:
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++  - code-review
++  - security-review
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-18T16:59Z"
++last_updated: "2026-11-18T17:15Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/ci-gate-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/ci-gate-findings.md
+new file mode 100644
+index 00000000..b1dedc9c
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/ci-gate-findings.md
+@@ -0,0 +1,11 @@
++# SEC Gate 1 finding to fix (LOW, but it breaks the run's own "no ciphertexts in logs" rule and the project's No-Sensitive-Data-in-Logs law)
++
++Report: docs/stories/secrets-module/security-reports/secrets-compliance-hardening-security-review-2026-11-18.md
++
++The encrypted `admin_oidc_rt` blob is kept in the Secrets LiveView socket data (`auth_snapshot`, `server/lib/nebu/admin/secrets_live.ex` ~line 62, helpers in `secrets_access.ex`). Phoenix LiveView writes the whole socket state
++into the crash report, so a crash of the page process puts the refresh-token ciphertext into the server log.
++Fix: at mount decide ONCE whether the session is refreshable (does the RT decrypt, is it present) and store only that boolean (plus the integer `session_exp` / `refresh_grace_exp` values, which are not secrets) in the socket; run the 30 s
++re-check (`Auth.session_usable?/2` semantics: past session_exp but refreshable stays, grace passed redirects) against the snapshot WITHOUT the blob. Keep every behaviour the existing tests pin (30 s tick, `:recheck_session`, the
++two boundary tests that use `:sys.replace_state` will need to age the new snapshot shape instead). Add a test that asserts the socket assigns contain no `admin_oidc_rt` value/ciphertext (walk `:sys.get_state` of the LiveView
++process for the blob). Do not widen scope: the revealed-secret value in the socket data is a known separate issue, only list it in follow-ups.md (SEC follow-up, same class: plaintext/ciphertext in LiveView assigns appears in crash reports).
++Run every integration-tagged file you touch in the container (fresh private postgres nebu_s05; the scratchpad override file must keep `ports: !reset []` for ALL services, do not overwrite the shared override.yml, make your own copy) and report exact commands and counts.
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/deferred-minor.md b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/deferred-minor.md
+new file mode 100644
+index 00000000..dfcadaed
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/deferred-minor.md
+@@ -0,0 +1,11 @@
++# code-review — cycle 0
++INFO | review-prescan.md | Prescan: no MAJOR/MINOR/HINT lines (1581 added lines, 16 files, no migration) | -
++MINOR | docs/stories/secrets-module/follow-ups.md:150 (LOW 1 entry) + CHANGELOG.md:24 | Residual is mis-stated: "revocation stays bounded by refresh_grace_exp (180 s after the last successful refresh)". The socket checks the snapshot frozen at mount (`current_user` + RT blob), which no HTTP refresh ever advances, so the in-socket bound for an IdP revocation is the MOUNT-time session_exp + 180 s (up to the id-token lifetime, capped at 8 h), not 180 s after the last refresh | Restate: "an open socket is bounded by the session_exp of its mount + 180 s; an IdP revocation in that window is not seen by the socket"; same wording in CHANGELOG
++INFO | server/lib/nebu/admin/secrets_live.ex:126-130 | Same frozen snapshot, other direction: a healthy compliance tab whose cookie was refreshed over HTTP (fetch_current_user runs before the keepalive's require_admin) is still redirected to /admin/login once the mount-time refresh_grace_exp passes, while a reconnect would read the fresh cookie. Matches the binding clarification (snapshot semantics), so not a defect | Optional: on an unusable snapshot redirect to the current path instead of /admin/login (the HTTP gate + on_mount then decide on the fresh cookie and send to login only when really unusable)
++INFO | server/lib/nebu/admin/secrets_live.ex:139-148 | Timer handling verified: one timer per socket (cancel before re-arm), admin sockets never armed, timer dies with the process, no crash path (session_usable? has a catch-all clause; snapshot holds only the RT ciphertext, never rendered) | -
++INFO | server/lib/nebu/secrets/store/db.ex:186-196 | Item 3 verified: compare runs after the secrets-row FOR UPDATE and before any write, predecessor read is a fresh statement under the lock (READ COMMITTED), rollback(:plan_changed) carries no value, Secrets.revoke audits only on {:ok,_}; :already_revoked/:version_not_found keep precedence over :plan_changed (fine). Deactivate path is compared on the successor too (conservative refusal) | -
++INFO | server/lib/nebu/admin/secrets_live.ex:207-210 | expected_plan takes active_version from the history reloaded in confirm/3, not from the dialog-open snapshot; equivalent for the active case because revoke_plan equality is checked first, and for a non-active version the dialog never named the active one | Accept
++INFO | server/lib/nebu/admin/templates/role_mapping/index.html.heex:49 | Item 4a partial by design: the admin link keeps "Sign in again to save" (e2e fixtures match it exact:true); only the compliance link names its form. Deviation recorded in follow-ups | Accept or rename both with the e2e fixture in a later run
++INFO | e2e/step-definitions/admin/secrets-admin-ui.steps.ts:255 | getByRole('link', {name: 'Sign in again to save'}) is a substring match and now hits both links; `.first()` picks the admin one, which still works because the reauth marker is shared | Optional: target the compliance link by its new name
++INFO | server/test/nebu/admin/compliance_hardening_test.exs:501-509 | :plan_changed is reached through the LiveView only by a source scan (passing `expected:`); behaviour is pinned at Secrets.revoke/4 and Db.revoke_version/4, no real two-transaction race | Accept (recorded in follow-ups)
++INFO | server/test/nebu/admin/compliance_hardening_test.exs:36 | Test-review INFO "unused Phoenix.ConnTest import" dismissed: `live/1` expands to `get/2`, the import is needed and commented | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/reviewed-tree.txt
+new file mode 100644
+index 00000000..76ba1615
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/reviewed-tree.txt
+@@ -0,0 +1 @@
++b99653d0166ff4fae8992a08777b7eb92af264b6
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/sec-candidates.md b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/sec-candidates.md
+new file mode 100644
+index 00000000..45de94b3
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-compliance-hardening/sec-candidates.md
+@@ -0,0 +1,2 @@
++# sec-prescan — 1608 added lines, 20 files; path trigger: server/lib/nebu/admin/role_mapping_controller.ex
++
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index fe878700..6b1c3a02 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -147,7 +147,7 @@ Report: `docs/stories/secrets-module/security-reports/compliance-admin-login-sec
+ 
+ Owner decisions of this story: a token with BOTH the admin and the compliance claim is refused at login and at refresh (audit `admin_login_refused`, reason `both_claims`); the compliance claim mirrors the admin claim (`compliance_group_claim` + `compliance_group_claim_path`, migration 000067, role mapping page, not in the bootstrap wizard, unset = compliance login disabled). Defaults chosen by the story author, still open to review: no any-key fallback for the compliance claim; path AND value both required; a compliance-only session lands on `/admin/secrets`; an admin save is refused when it equals the stored compliance pair; the compliance value is refused when it occurs anywhere in the saving admin's own token.
+ 
+-- LOW 1 (SEC) - **FIXED 2026-11-18** (bug run `secrets-compliance-hardening`: `SecretsLive` re-checks a compliance socket every 30 s with `Auth.session_usable?/2` over the mount snapshot and redirects to the login; a session past `session_exp` that is still refreshable stays. **Residual, stated precisely:** an open socket cannot see an IdP-side revocation, only the HTTP keepalive refresh does; the socket checks the snapshot frozen at mount, which no HTTP refresh advances, so an open socket is bounded by the `session_exp` of its mount + the 180 s grace (up to the id-token lifetime, capped at 8 h) and an IdP revocation inside that window is not seen by the socket; the re-check enforces `session_exp` / `refresh_grace_exp` only): the compliance LiveView socket is not re-checked after mount (`secrets_access.ex:95`, `secrets_live.ex:208`): a session that expires or whose IdP grant is revoked keeps working until the socket drops. Fix idea: periodic in-socket `session_usable?` re-check or disconnect.
++- LOW 1 (SEC) - **FIXED 2026-11-18** (bug run `secrets-compliance-hardening`: `SecretsLive` re-checks a compliance socket every 30 s with `Auth.session_usable?/2` over the mount snapshot and redirects to the login; a session past `session_exp` that is still refreshable stays. **Residual, stated precisely:** an open socket cannot see an IdP-side revocation, only the HTTP keepalive refresh does; the socket keeps only the boolean "refresh token present and decrypts" decided at mount (never the ciphertext: SEC Gate 1 LOW, crash reports print the socket state) and checks it against `session_exp` / `refresh_grace_exp` of the mount's user, which no HTTP refresh advances, which no HTTP refresh advances, so an open socket is bounded by the `session_exp` of its mount + the 180 s grace (up to the id-token lifetime, capped at 8 h) and an IdP revocation inside that window is not seen by the socket; the re-check enforces `session_exp` / `refresh_grace_exp` only): the compliance LiveView socket is not re-checked after mount (`secrets_access.ex:95`, `secrets_live.ex:208`): a session that expires or whose IdP grant is revoked keeps working until the socket drops. Fix idea: periodic in-socket `session_usable?` re-check or disconnect.
+ - LOW 2 (SEC) - **FIXED 2026-11-18** (bug run `secrets-compliance-hardening`: warning next to the compliance form, referenced by `aria-describedby`, and the same advice in `docs/architecture/07-deployment.md`; the save itself still checks only the saving admin's token, accepted): the compliance claim save checks only the SAVING admin's token; other admins who hold the value get `both_claims` at their next login/refresh (lockout); the path may be a user-editable claim. Fix idea: warn on the page about the effect, document "choose an IdP-managed group claim".
+ - LOW 3 (SEC) - **FIXED 2026-11-18** (bug run `secrets-compliance-hardening`: `Secrets.revoke/4` / `Db.revoke_version/4` take `expected: %{active_version:, successor:}` and compare it under `FOR UPDATE`; mismatch = `{:error, :plan_changed}`, nothing changed, no audit row, the dialog says to reload. The race itself is pinned through a stale expectation, not by two really concurrent transactions): the revoke dialog's successor re-check (`revoke_plan` vs `pending`, `secrets_live.ex:244-249`) runs outside the DB lock; a concurrent revoke between reload and `Db.revoke_version` can make the named successor differ from the actual one. Fix idea: pass the expected successor / active version to `revoke_version` and compare under `FOR UPDATE`.
+ - RESIDUAL (AC deviation, decide): "Revoke and deactivate" is refused for REQUIRED secrets, and `media.storage.*` are required, so for them a revoke of the active version still reinstates the rotated-away predecessor (now named in the dialog). SEC Gate 2 LOW #3 is therefore only made non-silent for media credentials. Owner decision: accept, or allow deactivation for `media.storage.*` and let the server fail closed without a DB credential.
+@@ -166,3 +166,4 @@ Owner decisions of this story: a token with BOTH the admin and the compliance cl
+ - INFO: a PG error in `null_copy` aborts the whole import transaction (the other credential's put rolls back as well, nothing is imported, the next boot retries). Accepted, self-healing; a savepoint per credential would isolate it.
+ - INFO: SQL `lower(btrim(..))` (locale lower, spaces only) vs Elixir `String.trim |> downcase(:ascii)` in `same_target?/2` differ only for non-ASCII or tab/newline endpoints, which `validate_endpoint_field` rejects; the parity is an assumption.
+ - INFO: `@audit_target_type "secret"` in `Nebu.Secrets.Boot` duplicates the target type of `Nebu.Secrets`; the test that a genuine Boot row dedups pins the pair (drift would fail it).
++- LOW (SEC, found by SEC Gate 1 of `secrets-compliance-hardening`, OPEN, same class as the refresh token blob that was fixed in this run): the revealed secret value (`revealed` assign of `Nebu.Admin.SecretsLive`) is plaintext in the LiveView socket data and therefore appears in the crash report when the page process crashes while a value is shown. Fix idea: keep it out of the assigns (render it from a short-lived process-dictionary/ETS entry, or push it to the client via an event) or implement `Inspect` redaction for the assign.
+diff --git a/docs/stories/secrets-module/security-reports/secrets-compliance-hardening-security-review-2026-11-18.md b/docs/stories/secrets-module/security-reports/secrets-compliance-hardening-security-review-2026-11-18.md
+new file mode 100644
+index 00000000..692f9557
+--- /dev/null
++++ b/docs/stories/secrets-module/security-reports/secrets-compliance-hardening-security-review-2026-11-18.md
+@@ -0,0 +1,35 @@
++## Security Review — secrets-compliance-hardening (bug run, epic secrets-module)
++
++**Diff scope:** staged diff: compliance LiveView socket re-check (`secrets_access.ex`, `secrets_live.ex`), `expected:` successor check under `FOR UPDATE` in `Nebu.Secrets.revoke/4` -> `Db.revoke_version/4`, role mapping page compliance flash keys + lock-out warning + distinct re-auth link name (`role_mapping_controller.ex`, `role_mapping/index.html.heex`), revoke dialog visible secret name, deployment guide paragraph, new test file `compliance_hardening_test.exs`.
++**Date:** 2026-11-18
++
++Prescan candidates: none (file lists only the path trigger `role_mapping_controller.ex`).
++
++### Findings
++
++| # | Severity | Location | Vulnerability | Remediation |
++|---|----------|----------|---------------|-------------|
++| 1 | LOW | server/lib/nebu/admin/secrets_live.ex:62, server/lib/nebu/admin/secrets_access.ex:75 | Encrypted OIDC refresh-token blob (`admin_oidc_rt`) is now held in the LiveView assigns for the whole socket lifetime; `Phoenix.LiveView.Channel.format_status(:terminate, ...)` returns the full state, so any crash of a Secrets LiveView prints the ciphertext into the GenServer crash report | Snapshot a value-free boolean at mount (`rt_decrypts?`, computed once via the same decrypt) and re-check `session_exp` / `refresh_grace_exp` against it, or keep the blob out of assigns |
++
++### Detail
++
++**Finding #1 — refresh-token ciphertext in LiveView assigns reaches crash reports** [LOW]
++`mount/3` stores `SecretsAccess.session_snapshot(session)` = `%{"admin_oidc_rt" => blob}` in `socket.assigns.auth_snapshot`. The LiveView channel's `format_status(:terminate, [_, state])` returns the state unchanged, and the Elixir logger translator prints `State: ...` on an abnormal termination, so a crash in any handler of the Secrets LiveView (for example a DB match error in `load_history`) writes the AES-GCM ciphertext of the IdP refresh token to the server log. It is ciphertext under the server cookie key and AAD-bound to the subject, and the same blob already sits in the operator's own cookie, so there is no direct exploit path; it violates the run constraint "no ciphertexts in logs" and widens what a log reader plus a later key compromise can recover. The blob never changes inside the socket, so its decryptability is constant: compute it once at mount and store only the boolean (plus nothing else), then evaluate `session_live?(user) or (rt_ok? and now <= refresh_grace_exp)`. Note: `revealed` (plaintext secret value, pre-existing, cleared by `:clear_revealed`) has the same crash-report exposure; not introduced here, already tracked in the reveal follow-ups.
++
++### Verified (no finding)
++
++- **Compliance session cannot reach admin write routes:** the only controller change is the flash key (`:compliance_info` / `:compliance_error`); routes, pipelines (`require_admin` on role mapping, `SecretsAccess :gate`/`:compliance`) and the `admin?/compliance?` predicates are unchanged. Flash texts are static literals rendered with HEEx escaping. The new test file adds the 403-plus-no-version-written assertion for `POST /admin/secrets/:name` as compliance.
++- **`expected:` cannot bypass the gate:** `expected` is built server-side (`expected_plan/2` from the freshly reloaded `socket.assigns.versions` and the server-held `pending_revoke`); no client parameter feeds it. `confirm_revoke` still runs `require_compliance/1` and pins `name`/`version` to `pending_revoke` first. The DB check can only add a refusal (`rollback(:plan_changed)`), never relax an existing one; it runs after `FOR UPDATE` on the `secrets` row and before the required-secret and deactivate checks; the audit row is written only after `{:ok, _}`. Callers without the option keep the old behaviour. The DB successor query (`MAX(version) ... revoked_at IS NULL AND version < $2`) matches the page's `revoke_plan/2`.
++- **Socket re-check:** uses the same predicate as the mount gate (`Auth.session_usable?/2`); applies only to compliance sockets, one timer per socket (cancel before reschedule, so hand-sent ticks cannot fan out); on failure clears `pending_revoke`/`revealed` and redirects. A socket survives at most until the mount snapshot's `refresh_grace_exp` (IdP revocation is not visible to the socket; documented, matches the brief's clarification).
++- **No secret value / ciphertext in error terms or logs from the new revoke path:** `:plan_changed` is an atom; the transaction helper logs op/name/exception class only; `revoke_message(:plan_changed)` is a fixed string.
++- **Templates:** the lock-out warning and the visible secret name use HEEx interpolation (`{@pending_revoke.name}` escaped, and the name is a registry-validated secret name); no `raw/1`.
++- **Docs:** the deployment guide paragraph contains no secret material.
++
++### Summary
++
++CRITICAL: 0 — block commit
++HIGH: 0 — block commit
++MEDIUM: 0 — advisory, address before epic end
++LOW: 1 — advisory
++
++**Verdict:** APPROVED
+diff --git a/server/lib/nebu/admin/auth.ex b/server/lib/nebu/admin/auth.ex
+index ae9f920d..bcd536bd 100644
+--- a/server/lib/nebu/admin/auth.ex
++++ b/server/lib/nebu/admin/auth.ex
+@@ -1896,6 +1896,33 @@ defmodule Nebu.Admin.Auth do
+ 
+   def session_usable?(_session, _user), do: false
+ 
++  @doc """
++  True when the session holds an OIDC refresh token blob that decrypts for this admin (the `refresh_grace_exp` bound is NOT part of it). A LiveView
++  decides this once at mount and keeps only the boolean, so the ciphertext never lands in the socket state (crash reports print the socket).
++  """
++  @spec refresh_token_decryptable?(term(), term()) :: boolean()
++  def refresh_token_decryptable?(session, user) when is_map(session) and is_map(user) do
++    case session[@oidc_rt_session_key] do
++      enc_rt when is_binary(enc_rt) and enc_rt != "" -> match?({:ok, _, _}, decrypt_cookie_rt(enc_rt, admin_sub(user)))
++      _ -> false
++    end
++  end
++
++  def refresh_token_decryptable?(_session, _user), do: false
++
++  @doc """
++  `session_usable?/2` without the blob: the same predicate over `current_user` (`session_exp`, `refresh_grace_exp`) and the boolean
++  `refresh_token_decryptable?/2` decided earlier.
++  """
++  @spec session_usable_with_refresh_flag?(boolean(), map()) :: boolean()
++  def session_usable_with_refresh_flag?(refresh_token?, user) when is_boolean(refresh_token?) and is_map(user) do
++    grace_exp = user["refresh_grace_exp"]
++    refreshable = refresh_token? and is_integer(grace_exp) and System.system_time(:second) <= grace_exp
++    is_integer(user["session_exp"]) and (session_live?(user) or refreshable)
++  end
++
++  def session_usable_with_refresh_flag?(_flag, _user), do: false
++
+   defp mount_admin(socket, user, completed) do
+     socket =
+       Phoenix.Component.assign(socket,
+diff --git a/server/lib/nebu/admin/secrets_access.ex b/server/lib/nebu/admin/secrets_access.ex
+index 88b55960..17af8a0e 100644
+--- a/server/lib/nebu/admin/secrets_access.ex
++++ b/server/lib/nebu/admin/secrets_access.ex
+@@ -65,23 +65,22 @@ defmodule Nebu.Admin.SecretsAccess do
+   def compliance?(%{"role" => "compliance", "admin" => false}), do: true
+   def compliance?(_), do: false
+ 
+-  # The session key under which `Nebu.Admin.Auth` keeps the encrypted OIDC refresh token.
+-  @oidc_rt_session_key "admin_oidc_rt"
+-
+   @doc """
+-  What an open socket keeps of the session for `session_still_usable?/2`: the encrypted refresh token blob only (ciphertext, never rendered).
++  What an open socket keeps of the session for `session_still_usable?/2`: ONLY the boolean "the refresh token blob is present and decrypts for this
++  user", decided once at mount. The blob itself is never kept (LiveView prints the socket state into crash reports).
+   """
+-  @spec session_snapshot(term()) :: map()
+-  def session_snapshot(%{@oidc_rt_session_key => blob}) when is_binary(blob), do: %{@oidc_rt_session_key => blob}
+-  def session_snapshot(_session), do: %{}
++  @spec session_snapshot(term(), term()) :: %{refreshable: boolean()}
++  def session_snapshot(session, user), do: %{refreshable: Auth.refresh_token_decryptable?(session, user)}
+ 
+   @doc """
+-  The periodic re-check of an open compliance socket: the same predicate as the mount gate (`Nebu.Admin.Auth.session_usable?/2`) over the snapshot
+-  taken at mount. A session whose `session_exp` has passed but that is still refreshable (refresh token + `refresh_grace_exp` in the future)
+-  stays usable; IdP-side revocation is only noticed by the HTTP keepalive refresh, so it is bounded by `refresh_grace_exp`.
++  The periodic re-check of an open compliance socket: the predicate of the mount gate (`Nebu.Admin.Auth.session_usable?/2`) over the snapshot
++  taken at mount and the `session_exp` / `refresh_grace_exp` of the user. A session whose `session_exp` has passed but that is still refreshable
++  (refresh token + `refresh_grace_exp` in the future) stays usable; IdP-side revocation is only noticed by the HTTP keepalive refresh, so it is
++  bounded by `refresh_grace_exp`.
+   """
+   @spec session_still_usable?(map(), map()) :: boolean()
+-  def session_still_usable?(snapshot, user), do: Auth.session_usable?(snapshot, user)
++  def session_still_usable?(%{refreshable: flag}, user) when is_boolean(flag), do: Auth.session_usable_with_refresh_flag?(flag, user)
++  def session_still_usable?(_snapshot, user), do: Auth.session_usable_with_refresh_flag?(false, user)
+ 
+   @doc "The audit actor of the session: the Matrix user id, else the `sub`; nil when neither is present."
+   @spec actor_id(term()) :: String.t() | nil
+diff --git a/server/lib/nebu/admin/secrets_live.ex b/server/lib/nebu/admin/secrets_live.ex
+index 7d85ca69..32f69cd0 100644
+--- a/server/lib/nebu/admin/secrets_live.ex
++++ b/server/lib/nebu/admin/secrets_live.ex
+@@ -59,7 +59,7 @@ defmodule Nebu.Admin.SecretsLive do
+         revealed: nil,
+         secret: nil,
+         versions: [],
+-        auth_snapshot: SecretsAccess.session_snapshot(session),
++        auth_snapshot: SecretsAccess.session_snapshot(session, socket.assigns[:current_user]),
+         recheck_timer: nil
+       )
+ 
+diff --git a/server/test/nebu/admin/compliance_hardening_test.exs b/server/test/nebu/admin/compliance_hardening_test.exs
+index 470186ae..32f48bf3 100644
+--- a/server/test/nebu/admin/compliance_hardening_test.exs
++++ b/server/test/nebu/admin/compliance_hardening_test.exs
+@@ -335,6 +335,35 @@ defmodule Nebu.Admin.ComplianceHardeningTest do
+     end
+   end
+ 
++  describe "item 1: the encrypted refresh token is not kept in the socket (SEC Gate 1: crash reports print the socket state)" do
++    @describetag :integration
++
++    setup do
++      base_setup(true)
++      db_setup()
++    end
++
++    @tag ac: "item-1"
++    test "the socket state of the LiveView process contains neither the admin_oidc_rt value nor its ciphertext" do
++      user = compliance_user()
++      blob = SecretBox.encrypt("refresh-of-" <> user["sub"])
++
++      for path <- ["/admin/secrets", "/admin/secrets/#{@plain}/history"] do
++        view = mount_live(path, user, %{"admin_oidc_rt" => blob})
++
++        # the tick (healthy session) must not change that either
++        send(view.pid, :recheck_session)
++        assert render(view) =~ ~s(data-page="secrets")
++
++        socket_state = :sys.get_state(view.pid).socket
++
++        refute term_contains?(socket_state.assigns, blob), "the ciphertext is in the socket assigns of #{path}"
++        refute inspect(socket_state, limit: :infinity, printable_limit: :infinity) =~ blob, "the ciphertext shows up in the printed socket of #{path}"
++        refute term_contains?(socket_state.assigns, "admin_oidc_rt"), "the session key of the refresh token is in the socket assigns of #{path}"
++      end
++    end
++  end
++
+   describe "item 1: the re-check is periodic" do
+     @tag ac: "item-1"
+     test "the admin LiveViews schedule the tick message with a module attribute interval (any spelling, any file under lib/nebu/admin)" do
+@@ -841,6 +870,16 @@ defmodule Nebu.Admin.ComplianceHardeningTest do
+     assert same, "helper: the blob was not copied"
+   end
+ 
++  # true when `needle` (a binary) is a term, a map key/value or a list/tuple member anywhere inside `term`
++  defp term_contains?(needle, needle), do: true
++
++  defp term_contains?(%_{} = struct, needle), do: struct |> Map.from_struct() |> term_contains?(needle)
++  defp term_contains?(map, needle) when is_map(map), do: Enum.any?(map, fn {k, v} -> term_contains?(k, needle) or term_contains?(v, needle) end)
++  defp term_contains?(list, needle) when is_list(list), do: Enum.any?(list, &term_contains?(&1, needle))
++  defp term_contains?(tuple, needle) when is_tuple(tuple), do: tuple |> Tuple.to_list() |> term_contains?(needle)
++  defp term_contains?(bin, needle) when is_binary(bin) and is_binary(needle), do: String.contains?(bin, needle)
++  defp term_contains?(_other, _needle), do: false
++
+   # a compliance (or other) session mounted on the Secrets LiveView through a real, signed session
+   # moves the clock of an open socket: merges `changes` into the `current_user` the socket holds (what `session_usable?/2` reads at the tick)
+   defp age_session!(view, changes) do

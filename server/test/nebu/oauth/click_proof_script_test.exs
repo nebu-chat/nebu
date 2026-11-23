@@ -152,7 +152,8 @@ defmodule Nebu.OAuth.ClickProofScriptTest do
           # sso schemes, sso origins, refresh mode, scopes, OAuth switch and (story session-lifetime-setting) the session lifetime form
           {"admin/templates/config/index.html.heex", 6},
           {"admin/templates/claim_mapping/index.html.heex", 1},
-          {"admin/templates/role_mapping/index.html.heex", 1},
+          # the admin claim form and (story compliance-admin-login) the compliance claim form
+          {"admin/templates/role_mapping/index.html.heex", 2},
           {"oauth/account_templates/reset.html.eex", 1}
         ] do
       test "#{file}: #{count} hidden field(s) _click_proof with data-click-proof" do

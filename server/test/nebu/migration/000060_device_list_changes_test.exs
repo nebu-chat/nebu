@@ -196,7 +196,10 @@ defmodule Nebu.Migration.Migration000060DeviceListChangesTest do
 
     test "the stamp: pos is NULL inside the transaction and drawn from sync_global_pos_seq AFTER the commit; a rollback changes nothing" do
       uid = "@dlc-mig-#{T.rand(4)}:test.local"
-      before = T.sql!("SELECT last_value FROM sync_global_pos_seq").rows |> hd() |> hd()
+      # the highest position handed out so far: on a sequence that was NEVER called (fresh database) last_value is the START value 1 and
+      # is_called is false, so the first nextval returns that same 1 (`last_value` alone would make `pos > before` false for a correct stamp)
+      before =
+        T.sql!("SELECT CASE WHEN is_called THEN last_value ELSE last_value - 1 END FROM sync_global_pos_seq").rows |> hd() |> hd()
 
       assert {:ok, inside} =
                Nebu.Repo.transaction(fn ->

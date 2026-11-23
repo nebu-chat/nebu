@@ -337,7 +337,7 @@ defmodule Nebu.Matrix.Session.RefreshWorker do
   # Classification lives in `RefreshErrors.transient?/1` (shared with /refresh).
 
   defp redeem(sess) do
-    case HttpPublic.revalidate_with_idp(sess) do
+    case HttpPublic.revalidate_and_migrate(sess) do
       {:ok, fresh_claims, new_oidc_rt} ->
         extend(sess, fresh_claims, new_oidc_rt)
 
@@ -388,7 +388,7 @@ defmodule Nebu.Matrix.Session.RefreshWorker do
 
     enc_oidc_rt =
       if is_binary(new_oidc_rt) and new_oidc_rt != "",
-        do: Nebu.Web.SecretBox.encrypt(new_oidc_rt),
+        do: HttpPublic.encrypt_session_rt(new_oidc_rt, sess.user_id, sess.device_id),
         else: nil
 
     case Store.extend_in_place_by_hash(sess.access_token_hash, new_expires_at, enc_oidc_rt) do

@@ -70,7 +70,7 @@ defmodule Nebu.Matrix.Session.SessionSupervisorTest do
 
   setup do
     # Fake PG table for SessionSupervisor tests
-    if :ets.whereis(:supervisor_pg_test) != :undefined, do: :ets.delete(:supervisor_pg_test)
+    Nebu.Test.Ets.delete_if_present(:supervisor_pg_test)
     :ets.new(:supervisor_pg_test, [:named_table, :set, :public])
 
     # Ensure :NebuSessions ETS table exists
@@ -85,12 +85,9 @@ defmodule Nebu.Matrix.Session.SessionSupervisorTest do
     on_exit(fn ->
       Application.delete_env(:session_manager, :pg_store_module)
 
-      if :ets.whereis(:supervisor_pg_test) != :undefined,
-        do: :ets.delete(:supervisor_pg_test)
+      Nebu.Test.Ets.delete_if_present(:supervisor_pg_test)
 
-      if :ets.whereis(:NebuSessions) != :undefined do
-        :ets.delete_all_objects(:NebuSessions)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuSessions)
     end)
 
     :ok

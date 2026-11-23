@@ -1,0 +1,1 @@
+ADVISORY | server/lib/nebu/admin/bootstrap_live.ex:276-311 | No template/markup/CSS changes in staged diff; only encrypt_secret/decrypt_secret backend helpers changed (no HEEx, labels, ARIA, DaisyUI classes touched). Nothing to audit for WCAG 2.1 AA or DaisyUI consistency. | None

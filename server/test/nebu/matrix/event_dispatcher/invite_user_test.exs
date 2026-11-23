@@ -239,9 +239,7 @@ defmodule Nebu.Matrix.EventDispatcher.InviteUserTest do
 
   setup do
     # ETS table for FakeDB (public so Room GenServer processes can access it).
-    if :ets.info(:invite_user_test_db) != :undefined do
-      :ets.delete(:invite_user_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:invite_user_test_db)
 
     :ets.new(:invite_user_test_db, [:named_table, :public, :set])
 
@@ -264,9 +262,7 @@ defmodule Nebu.Matrix.EventDispatcher.InviteUserTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       case prior_rooms_db do
@@ -279,9 +275,7 @@ defmodule Nebu.Matrix.EventDispatcher.InviteUserTest do
       Application.delete_env(:event_dispatcher, :messages_db_module)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(:invite_user_test_db) != :undefined do
-        :ets.delete(:invite_user_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:invite_user_test_db)
     end)
 
     :ok

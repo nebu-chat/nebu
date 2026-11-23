@@ -1,0 +1,218 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index e3a4751f..277b6123 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,8 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-16
++# [secret-fingerprint-hmac] 2026-11-16T10:14Z ci-gate (fast, cycle 1) -> unit 8328/8328 + container run test/nebu/{secrets,media,admin,web} with integration: 4366 tests, 1 failure = OidcPlugTest denylist F-1 (known, fails in this subset also on HEAD); full integration deferred to 6b
++# [secret-fingerprint-hmac] 2026-11-16T10:11Z dev-story → done (cycle 1)
++# [secret-fingerprint-hmac] 2026-11-16T10:05Z code-review → 3 MINOR → cycle 1
+ # [secret-fingerprint-hmac] 2026-11-16T10:03Z review-prescan MAJOR (comment-only edit of unreleased migration 000065) accepted by owner: 000065 is not on main/in a release; full LLM review still runs
+ # [secret-fingerprint-hmac] 2026-11-16T10:01Z ux-gate -> skipped (no UI, no admin files staged)
+ # [secret-fingerprint-hmac] 2026-11-16T10:01Z ci-gate -> full integration 14350 tests, 3 failures = 2 baseline + MediaStorageUnreadableCredentialsTest (async log-capture flake: unrelated ensure_personal_room warning leaked into the captured log; passes alone, test/nebu/secrets + that file 453 tests 0 failures with --include integration); new=0 caused by story
+@@ -96,12 +99,12 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "secret-fingerprint-hmac"
+-current_step: "code-review"
++current_step: "ci-gate"
+ completed:
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-16T10:03Z"
++last_updated: "2026-11-16T10:14Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/code-review-findings.md
+new file mode 100644
+index 00000000..ac1d933c
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/code-review-findings.md
+@@ -0,0 +1,12 @@
++# code-review — cycle 0
++INFO | server/priv/migrations/000065_secrets.up.sql:10 | prescan MAJOR (comment-only edit of unreleased migration 000065) ACCEPTED by owner 2026-11-16; verified: diff touches only the header comment (1 line -> 2 lines), no SQL changed | none
++MINOR | docs/architecture/08-concepts.md:1110 | stale doc: "Fingerprint: truncated SHA-256 of the plaintext" contradicts the new keyed HMAC (ADR-033/CHANGELOG/code updated, arc42 concept section missed; doc gate test only scans secrets.ex/store.ex/migration) | reword to keyed HMAC-SHA256 (HKDF-derived key, purpose nebu.secrets.fingerprint.v1, matched under every keyring key); optionally add 08-concepts.md to the stale-wording test
++MINOR | server/lib/nebu/secrets.ex:291 | fingerprint/1 calls derive_keys!/1, which reads/parses the PREVIOUS keyring (incl. File read of NEBU_INTERNAL_SECRET_PREVIOUS_FILE) and runs HKDF for every key just to use the current one; since Store.Env.resolution/1 computes the fingerprint eagerly, every ENV-backed fetch/1 and status/1 (e.g. media S3 credentials per request) now raises when the PREVIOUS file becomes unreadable at runtime, a new dependency ENV reads never had | derive only the current key in fingerprint/1 (e.g. derive_keys!/2 with a current-only option or a separate derive_current_key!/1); keep the full keyring for fingerprint_matches?/2
++MINOR | docs/architecture/adr/ADR-033-secrets-module.md:324 | rotation paragraph omits the operator-visible consequence: after a root-secret rotation an identical value shows a DIFFERENT fingerprint (status/ENV + new versions under the current key vs. history/audit rows under the old key), and a fingerprint can no longer be checked locally (sha256sum) - the "is this the value I think it is?" property (line 85) now only holds within one key epoch and inside Nebu | add one sentence each: fingerprints are comparable only under the same keyring key; no offline/local check any more
++INFO | server/lib/nebu/web/secret_box.ex:381 | derive_keys!/1 @doc claims it raises "a RuntimeError naming only the rule"; an unreadable NEBU_INTERNAL_SECRET_FILE at runtime raises File.Error from current_secret/0 whose message contains the path (pre-existing for encrypt/decrypt, boot validate_keyring! guards it) - now also reachable from ENV fetch/status via the eager fingerprint | mention the File.Error case in the doc, or wrap it like read_secret_file!/2
++INFO | server/lib/nebu/secrets.ex:300 | fingerprint_matches?/2 map clause accepts any map with a 0-arity read thunk; a DB resolution's read decrypts and can raise, contrary to "never raises" - only ENV resolutions are passed today (Boot) | restrict the clause to %{source: :env} or document ENV-only
++INFO | server/test/nebu/secrets/fingerprint_hmac_test.exs:427 | leak scan lists root secrets, SecretBox v2 keys and SHA-256(root) but not the actual derived fingerprint key (HKDF under the purpose label), the one key the new code handles | add the HKDF(root, purpose) key to key_material (label pin acceptable in a leak test)
++INFO | server/test/nebu/secrets/secrets_test_support.exs:152 | TestSupport.fingerprint/1 delegates to production, so other suites using it are self-referential; independence comes only from fingerprint_hmac_test.exs and the SHA-256 refutes (already noted by test review) | none
++INFO | server/lib/nebu/web/secret_box.ex:390 | new public SecretBox.derive_keys!/1 (order current-first, dedupe, purpose guard rejecting "") has no direct unit test in secret_box tests; covered indirectly via fingerprint tests | optional: add a SecretBox test pinning order/dedupe and that purpose != v2 info yields a different key
++INFO | docs/stories/secrets-module/follow-ups.md:109 | FIXED entry keeps the defect description in present tense ("is an unsalted SHA-256") and the "Fix with ... or record owner acceptance ... Decide before merge" instruction, reads as still open | rephrase as "was ..."; drop the decision sentence
++INFO | review scope | verified OK: HKDF with dedicated purpose label via existing keyring parsing/normaliser (current_secret/previous_secrets, comma+newline split per story 05), not raw root and not v2 encryption key (different info); fingerprint/1 current key only; fingerprint_matches?/2 tries every key, Plug.Crypto.secure_compare, non-binary stored -> false, strict boolean; Boot uses fingerprint_matches?/2 with the ENV resolution, rescue logs struct only; put/3, Store.Env, import task (via put/3) and LiveView consistent; no value/key in logs/errors; test-review MINORs (138/150/176/457/313) all addressed with red-today preconditions; strengthened tests would fail against the old SHA-256 (refute sha256_prefix, keyring-dependence asserts, fingerprint_matches?/2 undefined) | none
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/integration-stale b/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/integration-stale
+new file mode 100644
+index 00000000..e69de29b
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/reviewed-tree.txt
+new file mode 100644
+index 00000000..b763d393
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/reviewed-tree.txt
+@@ -0,0 +1 @@
++ea6ef459b9bbd6e72c374f129c6a8f51ea1cafea
+diff --git a/docs/architecture/08-concepts.md b/docs/architecture/08-concepts.md
+index a14a86ff..2f242c84 100644
+--- a/docs/architecture/08-concepts.md
++++ b/docs/architecture/08-concepts.md
+@@ -1107,8 +1107,10 @@ Operator-managed secrets are stored and read only through `Nebu.Secrets`; featur
+ - **Encryption:** SecretBox v2 (`v2.<kid>.<hex>`, ADR-033 §7). The AAD is a length-prefixed encoding of
+   (domain, name, version) built by one function (`Nebu.Secrets.aad/2`), so a ciphertext copied to another
+   `(name, version)` does not decrypt.
+-- **Fingerprint:** truncated SHA-256 of the plaintext. It is stored in `secret_versions`, the audit row and
+-  `Nebu.Secrets.status/1` only, never in a `Logger` call.
++- **Fingerprint:** keyed HMAC-SHA256 of the plaintext, truncated to 16 lower-hex chars. The key is
++  HKDF-derived (purpose `nebu.secrets.fingerprint.v1`) from the SecretBox keyring; a stored fingerprint
++  matches under every keyring key (`Nebu.Secrets.fingerprint_matches?/2`). It is stored in
++  `secret_versions`, the audit row and `Nebu.Secrets.status/1` only, never in a `Logger` call.
+ - **Cache:** the ETS cache holds raw store results (ciphertext, ENV name mapping), never plaintext; decrypt
+   happens per `fetch/1`. Writes invalidate other nodes via `:pg`; a 60 s TTL is the fallback.
+ - **Redaction:** `fetch/1` returns `%Nebu.Secrets.Secret{}`. Its `Inspect` and `String.Chars` are redacted;
+diff --git a/docs/architecture/adr/ADR-033-secrets-module.md b/docs/architecture/adr/ADR-033-secrets-module.md
+index 3d57f4cd..b456dded 100644
+--- a/docs/architecture/adr/ADR-033-secrets-module.md
++++ b/docs/architecture/adr/ADR-033-secrets-module.md
+@@ -336,6 +336,12 @@ not released before this change, so no production row carries the old SHA-256 fi
+ development database with older fingerprints shows a one-time `secret_env_conflict` per secret
+ or is reset.
+ 
++Because the key is derived from the keyring, fingerprints are comparable only under the same
++keyring key (one key epoch): after a root-secret rotation the same value shows a different
++fingerprint (`status/1` and new versions under the current key, older history and audit rows under
++the old key). There is no offline or local check any more (`sha256sum` of a value no longer
++reproduces a fingerprint); "is this the value I think it is?" holds only inside Nebu.
++
+ ## Consequences
+ 
+ **Positive**
+diff --git a/server/lib/nebu/secrets.ex b/server/lib/nebu/secrets.ex
+index c65c978d..a6d7e350 100644
+--- a/server/lib/nebu/secrets.ex
++++ b/server/lib/nebu/secrets.ex
+@@ -286,10 +286,11 @@ defmodule Nebu.Secrets do
+   # Keyed fingerprint of the cleartext: HMAC-SHA256 truncated to 16 lower-hex chars (AC12), under a
+   # key derived (HKDF, dedicated purpose label) from the CURRENT SecretBox keyring key. Deterministic
+   # per installation. Never logged; raises (naming the rule only) when no keyring key exists.
++  # Derives ONLY the current key: the previous keyring is not read, so an unreadable PREVIOUS file
++  # cannot make ENV-backed fetch/1 / status/1 raise.
+   @spec fingerprint(binary()) :: String.t()
+   def fingerprint(value) when is_binary(value) do
+-    [current | _previous] = SecretBox.derive_keys!(@fingerprint_purpose)
+-    hmac_prefix(current, value)
++    @fingerprint_purpose |> SecretBox.derive_current_key!() |> hmac_prefix(value)
+   end
+ 
+   @doc false
+diff --git a/server/lib/nebu/web/secret_box.ex b/server/lib/nebu/web/secret_box.ex
+index 0b2b9174..53949c17 100644
+--- a/server/lib/nebu/web/secret_box.ex
++++ b/server/lib/nebu/web/secret_box.ex
+@@ -384,10 +384,28 @@ defmodule Nebu.Web.SecretBox do
+   dedicated label (never `"nebu.secretbox.v2:" <> _`), so a derived key is neither the root
+   secret nor a SecretBox encryption key. Raises a `RuntimeError` naming only the rule when
+   no root secret is configured, and one naming only the variable for an unreadable
+-  `NEBU_INTERNAL_SECRET_PREVIOUS_FILE`. Never logs; never puts key material into errors.
++  `NEBU_INTERNAL_SECRET_PREVIOUS_FILE`. An unreadable `NEBU_INTERNAL_SECRET_FILE` raises
++  `File.Error` at runtime (its message contains the path; `validate_keyring!/0` turns it into
++  a variable-only error at boot). Never logs; never puts key material into errors.
+   """
+   @spec derive_keys!(String.t()) :: [binary(), ...]
+   def derive_keys!(purpose) when is_binary(purpose) and purpose != "" do
++    [current_root!() | previous_secrets()]
++    |> Enum.uniq()
++    |> Enum.map(&hkdf(&1, purpose))
++  end
++
++  @doc """
++  Like `derive_keys!/1` but derives ONLY the CURRENT key. The previous keyring
++  (`NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]`) is neither read nor parsed, so an unreadable
++  previous file cannot make a caller that needs just the current key raise.
++  """
++  @spec derive_current_key!(String.t()) :: binary()
++  def derive_current_key!(purpose) when is_binary(purpose) and purpose != "" do
++    current_root!() |> hkdf(purpose)
++  end
++
++  defp current_root! do
+     secret = current_secret()
+ 
+     if secret == "" do
+@@ -395,9 +413,7 @@ defmodule Nebu.Web.SecretBox do
+               "NEBU_INTERNAL_SECRET (refusing to derive a key from an empty secret)"
+     end
+ 
+-    [secret | previous_secrets()]
+-    |> Enum.uniq()
+-    |> Enum.map(&hkdf(&1, purpose))
++    secret
+   end
+ 
+   @doc """
+diff --git a/server/test/nebu/secrets/fingerprint_hmac_test.exs b/server/test/nebu/secrets/fingerprint_hmac_test.exs
+index 8350476c..2ad1fa28 100644
+--- a/server/test/nebu/secrets/fingerprint_hmac_test.exs
++++ b/server/test/nebu/secrets/fingerprint_hmac_test.exs
+@@ -48,6 +48,7 @@ defmodule Nebu.Secrets.FingerprintHmacTest do
+   @secrets_ex Path.join(@repo_root, "server/lib/nebu/secrets.ex")
+   @store_ex Path.join(@repo_root, "server/lib/nebu/secrets/store.ex")
+   @migrations Path.join(@repo_root, "server/priv/migrations")
++  @concepts Path.join(@repo_root, "docs/architecture/08-concepts.md")
+ 
+   @name "test.alpha.hyphen-key"
+   @env_var "SECRETS_VAL_TEST_ALPHA_HYPHEN_KEY"
+@@ -169,6 +170,30 @@ defmodule Nebu.Secrets.FingerprintHmacTest do
+       assert Secrets.fingerprint(value) == plain
+     end
+ 
++    @tag ac: "bug-secret-fingerprint-hmac-2"
++    test "fingerprint/1 and an ENV-backed fetch/status do not read the PREVIOUS keyring (unreadable file cannot make them raise)" do
++      value = unique_value("prev-unreadable")
++      set_env!(%{@env_var => value})
++      expected = Secrets.fingerprint(value)
++
++      missing = Path.join(System.tmp_dir!(), "nebu-fp-missing-previous-#{System.unique_integer([:positive])}")
++      refute File.exists?(missing)
++      previous_file = System.get_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE")
++      System.put_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE", missing)
++
++      on_exit(fn ->
++        if previous_file,
++          do: System.put_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE", previous_file),
++          else: System.delete_env("NEBU_INTERNAL_SECRET_PREVIOUS_FILE")
++      end)
++
++      # precondition: the previous keyring really is unreadable now (keyring-wide derivation raises)
++      assert_raise RuntimeError, fn -> Nebu.Web.SecretBox.derive_keys!("nebu.secrets.fingerprint.v1") end
++
++      assert Secrets.fingerprint(value) == expected
++      assert Secrets.status(@name).fingerprint == expected
++    end
++
+     @tag ac: "bug-secret-fingerprint-hmac-1"
+     test "status/1 of an ENV secret reports the keyed fingerprint (no SHA-256 anywhere)" do
+       value = unique_value("status")
+@@ -503,6 +528,9 @@ defmodule Nebu.Secrets.FingerprintHmacTest do
+     test "ADR-033 describes the keyed HMAC, the HKDF derivation and the rotation behaviour (no stale SHA-256 claim)" do
+       adr = File.read!(@adr)
+ 
++      assert adr =~ ~r/same\s+keyring key/i
++      assert adr =~ "sha256sum"
++
+       refute adr =~ ~r/fingerprint. = truncated SHA-256/i
+       assert adr =~ ~r/fingerprint[^\n]{0,200}HMAC|HMAC[^\n]{0,200}fingerprint/i
+       assert adr =~ ~r/HKDF/
+@@ -534,8 +562,8 @@ defmodule Nebu.Secrets.FingerprintHmacTest do
+     end
+ 
+     @tag ac: "bug-secret-fingerprint-hmac-5"
+-    test "the code docs no longer claim a truncated SHA-256 fingerprint" do
+-      for path <- [@secrets_ex, @store_ex] do
++    test "the code docs and the arc42 concepts no longer claim a truncated SHA-256 fingerprint" do
++      for path <- [@secrets_ex, @store_ex, @concepts] do
+         refute File.read!(path) =~ ~r/truncated SHA-256/i, "stale wording in #{Path.relative_to(path, @repo_root)}"
+       end
+ 

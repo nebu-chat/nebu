@@ -38,7 +38,7 @@ defmodule Nebu.Web.TokenDenylistIntegrationTest do
   defp past_exp, do: System.system_time(:second) - 1
 
   defp clear_ets do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
   end
 
   defp delete_db_row(token_hash) do
@@ -223,9 +223,7 @@ defmodule Nebu.Web.TokenDenylistIntegrationTest do
       on_exit(fn -> delete_db_row(db_key) end)
 
       # Step 2: simulate node restart — wipe ETS entirely
-      if :ets.whereis(@table) != :undefined do
-        :ets.delete_all_objects(@table)
-      end
+      Nebu.Test.Ets.clear_if_present(@table)
 
       ets_empty =
         :ets.whereis(@table) == :undefined or
@@ -353,10 +351,10 @@ defmodule Nebu.Web.TokenDenylistDurabilityTest do
   defp future_exp, do: System.system_time(:second) + 3600
 
   setup do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
 
     on_exit(fn ->
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
     end)
 
     :ok

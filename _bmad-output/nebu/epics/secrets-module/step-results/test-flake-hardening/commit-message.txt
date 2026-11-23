@@ -1,0 +1,17 @@
+test(secrets-module): remove the root causes of the load-dependent integration flakes (test-flake-hardening)
+
+- Shared helper Nebu.OAuth.TestSupport.isolate_rate_limits!/0 empties the rate-limit bucket table and restores every
+  rate_limit_* seam plus NEBU_RATE_LIMIT_DISABLED; RoomTagsTest (10 x 429 on /sync) and the account-data hardening
+  test use it. Root cause: all Plug.Test conns share the 127.0.0.1 bucket and frozen-clock suites left rows stamped
+  in the future that never refill.
+- StatePredecessorsDbTest AC1(h): the plan regex now matches "Bitmap Index Scan on <index>" (it never could).
+- WarRoomExclusiveScopeTest ends foreign active sessions first; OidcPlugTest F-1 uses a unique jti per test (rows in
+  invalidated_tokens persisted); Migration000060 stamp baseline honours is_called; MemberSliceGateTest measures FIFO at
+  limit 1 and waits on the gate queue instead of sleeping; MediaStorageUnreadableCredentialsTest ignores the foreign
+  ensure_personal_room warning (denylist) instead of refuting every warning.
+- New test/nebu/test_hygiene pins (12 tests + adoption contract for frozen-clock suites).
+- Not guess-fixed, documented with the needed instrumentation in follow-ups.md: RoomKeysBudgetHttpTest 401,
+  RateLimitTakeAll / MembershipWriteLimitsCycle1 load timing, SyncRejoinFloorBound planner.
+
+Pipeline: bug run, ATDD, 1 fix cycle (3 MINOR), Code CLEAN, SEC skipped (test-only, 0 prescan candidates).
+Full integration 14482/14484 in a private stack (2 known pre-existing: OAuthSigningKeys, OAuthIdpDelegation AC6/D19).

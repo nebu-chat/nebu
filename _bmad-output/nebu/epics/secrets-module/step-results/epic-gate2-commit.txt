@@ -1,0 +1,4 @@
+docs(secrets-module): SEC Gate 2 epic review + follow-ups (fingerprint MEDIUM, v1 column copies, revoke-as-rollback)
+
+Epic security review of secrets-module: CLEAN (0 CRITICAL / 0 HIGH / 1 MEDIUM / 6 LOW). The open items are
+recorded in follow-ups.md; the fingerprint MEDIUM needs a decision before the merge to main.

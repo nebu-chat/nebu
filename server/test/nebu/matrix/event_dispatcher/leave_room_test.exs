@@ -190,14 +190,10 @@ defmodule Nebu.Matrix.EventDispatcher.LeaveRoomTest do
 
   setup do
     # Create the ETS tables. Guard against stale tables from --watch reruns.
-    if :ets.info(:leave_room_test_db) != :undefined do
-      :ets.delete(:leave_room_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:leave_room_test_db)
     :ets.new(:leave_room_test_db, [:named_table, :public, :set])
 
-    if :ets.info(:leave_room_test_invitations) != :undefined do
-      :ets.delete(:leave_room_test_invitations)
-    end
+    Nebu.Test.Ets.delete_if_present(:leave_room_test_invitations)
     :ets.new(:leave_room_test_invitations, [:named_table, :public, :set])
 
     # Inject fake modules.
@@ -214,9 +210,7 @@ defmodule Nebu.Matrix.EventDispatcher.LeaveRoomTest do
     end
 
     # Clear :NebuTxnDedup between tests to prevent idempotency state leakage.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -225,17 +219,11 @@ defmodule Nebu.Matrix.EventDispatcher.LeaveRoomTest do
       Application.delete_env(:event_dispatcher, :messages_db_module)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(:leave_room_test_db) != :undefined do
-        :ets.delete(:leave_room_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:leave_room_test_db)
 
-      if :ets.info(:leave_room_test_invitations) != :undefined do
-        :ets.delete(:leave_room_test_invitations)
-      end
+      Nebu.Test.Ets.delete_if_present(:leave_room_test_invitations)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

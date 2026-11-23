@@ -148,27 +148,41 @@ if config_env() in [:prod, :dev] do
   end
 end
 
+# ─── secrets-module/secrets-foundation (ADR-033): Nebu.Secrets switches ───────
+# Read in EVERY environment (a missing/invalid value must behave identically in dev, prod
+# and test). Both switches are strict: ONLY the exact string "true" (case-insensitive)
+# enables them; unset, empty or anything else means false.
+#
+#   SECRETS_ALLOW_ENV_OVERWRITE  true => the DB's active secret version wins over ENV
+#                                (default false: ENV wins and its secrets are read-only).
+#   SECRETS_ALLOW_READ           true => Nebu.Secrets.reveal/2 is enabled for the
+#                                `compliance` role (default false). The application REFUSES
+#                                to boot with this set in the compliance posture.
+#   NEBU_DEPLOYMENT_POSTURE      `compliance` | `normal` (case-insensitive); UNSET counts as
+#                                compliance (fail closed). Any other value makes the boot
+#                                guard (Nebu.Secrets.Boot.verify!/0) raise.
+#
+# Secret values themselves are NEVER configured here: SECRETS_VAL_<MODULE>_<FUNCTION>_<NAME>
+# (and the _FILE variants) are resolved at runtime by Nebu.Secrets.Store.Env.
+secrets_flag? = fn var -> String.downcase(String.trim(System.get_env(var, ""))) == "true" end
+
+config :nebu, :secrets,
+  allow_env_overwrite: secrets_flag?.("SECRETS_ALLOW_ENV_OVERWRITE"),
+  allow_read: secrets_flag?.("SECRETS_ALLOW_READ"),
+  posture: System.get_env("NEBU_DEPLOYMENT_POSTURE")
+
 # ─── media-gateway-migration: S3/MinIO storage for the Elixir media gateway ──
 # Nebu.Media.Storage uses ExAws.S3 against MinIO or a real S3 endpoint. The NEBU_MEDIA_STORAGE_*
 # vars below are the boot-time default target (there is no NEBU_STORAGE_BACKEND switch);
 # a target saved under /admin/media/settings takes precedence and is resolved per request
 # by Nebu.Media.StorageConfig, so it needs no restart.
-# Credentials are file-based Docker Secrets (read the file
-# path envs, mirroring what the removed Go `media:` service consumed). Only wired
+# The CREDENTIALS are not read here (story secrets-module/media-storage-consumes-secrets): they are the registered
+# secrets media.storage.access_key_id / media.storage.secret_access_key of Nebu.Secrets (ENV
+# SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID[_FILE] / SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY[_FILE], or a versioned
+# database value managed on /admin/secrets) and travel with every request as per-request ExAws overrides, so no
+# credential sits in the :ex_aws application env. Only wired
 # in prod/dev — unit tests inject a fake storage boundary and never touch ExAws.
 if config_env() in [:prod, :dev] do
-  minio_access_key =
-    case System.get_env("NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE") do
-      nil -> System.get_env("NEBU_MEDIA_STORAGE_ACCESS_KEY", "")
-      path -> path |> File.read!() |> String.trim()
-    end
-
-  minio_secret_key =
-    case System.get_env("NEBU_MEDIA_STORAGE_SECRET_KEY_FILE") do
-      nil -> System.get_env("NEBU_MEDIA_STORAGE_SECRET_KEY", "")
-      path -> path |> File.read!() |> String.trim()
-    end
-
   # Unset keeps the default. Set but empty (or only whitespace) is a misconfiguration that would otherwise boot with a
   # host-less endpoint and fail every media operation: abort the boot instead.
   minio_endpoint =
@@ -242,10 +256,9 @@ if config_env() in [:prod, :dev] do
       System.get_env("NEBU_STORAGE_ALLOW_PRIVATE_ENDPOINTS", "false") == "true"
 
   # Baseline ExAws config only: Nebu.Media.Storage overrides host/scheme/port/region/credentials per request with the
-  # resolved target (saved > these env values > defaults), so a saved target never has to be written back here.
+  # resolved target (saved > these env values > defaults; credentials from Nebu.Secrets), so a saved target never has to
+  # be written back here.
   config :ex_aws,
-    access_key_id: minio_access_key,
-    secret_access_key: minio_secret_key,
     region: System.get_env("NEBU_S3_REGION", "us-east-1")
 
   config :ex_aws, :s3,

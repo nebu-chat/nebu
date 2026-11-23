@@ -515,6 +515,8 @@ defmodule Nebu.Matrix.Room.StatePredecessorsDbTest do
   # ═══ AC1 (h): the plan ══════════════════════════════════════════════════════════
 
   describe "AC1 (h) - EXPLAIN (ANALYZE, BUFFERS)" do
+    @tag skip: Nebu.Test.PerfLimits.skip_unless_perf_run()
+    @tag :perf
     test "the statement for 300 slots has no Seq Scan on events even with enable_seqscan off (an index serves every read of events)" do
       slots = seed_300_slots!()
       {_result, [{sql, params}]} = capture_statements(fn -> predecessors(slots) end)
@@ -532,7 +534,7 @@ defmodule Nebu.Matrix.Room.StatePredecessorsDbTest do
       # Which of the two indexes serves the slot read depends on the table statistics of the moment (events_room_state_idx, or events_room_id_ts_idx
       # with an incremental sort), so BOTH are accepted and no other access path. The REAL evidence for D11 (no whole-room timestamp walk on a big
       # table) is the EXPLAIN (ANALYZE, BUFFERS) on the seeded 500-room database that the dev records in the Completion Notes.
-      assert plan =~ ~r/(Index (Only )?Scan( Backward)?|Bitmap Index Scan) using events_(room_state|room_id_ts)_idx/, "the slot lookup is served by events_room_state_idx / events_room_id_ts_idx\n#{plan}"
+      assert plan =~ ~r/(Index (Only )?Scan( Backward)? using|Bitmap Index Scan on) events_(room_state|room_id_ts)_idx/, "the slot lookup is served by events_room_state_idx / events_room_id_ts_idx\n#{plan}"
     end
   end
 

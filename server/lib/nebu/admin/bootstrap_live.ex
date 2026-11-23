@@ -263,66 +263,50 @@ defmodule Nebu.Admin.BootstrapLive do
     end
   end
 
-  # ── oidc_client_secret at-rest encryption (MINOR-3, Go crypto.go parity) ──────
+  # ── oidc_client_secret at-rest encryption ─────────────────────────────────────
   #
-  # Go: encryptAES256GCM(secret, plaintext) → hex(nonce ‖ gcm.Seal(...)) with
-  # key = SHA-256(secret). Nebu.Media.Crypto.encrypt/3 already returns
-  # `ciphertext ‖ tag` (Go gcm.Seal layout), so we only prepend the random 12-byte
-  # nonce and hex-encode to reproduce Go's `hex(nonce ‖ ciphertext ‖ tag)` exactly.
-  # The key source is the shared internal secret (same secret the Go gateway keys
-  # this with), hashed to 32 bytes via SHA-256.
+  # Delegates to `Nebu.Web.SecretBox` (story secretbox-v2, ADR-033 §2/§7) so the OIDC
+  # client secret uses the SAME crypto path, key derivation and rotation keyring
+  # (NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]) as every other at-rest secret. New writes are
+  # v2 blobs (`v2.<kid>.<hex>`); legacy v1 hex blobs already stored in `server_config`
+  # still decrypt (SecretBox read-compat). With no root secret configured SecretBox
+  # raises (fail closed: never derive a key from an empty secret, F-1).
 
   @doc false
-  # Encrypts the OIDC client secret for at-rest storage (Go crypto.go parity). Public so
-  # the bootstrap-mode OIDC confirm path (Nebu.Admin.Auth) and the acceptance tests can
-  # round-trip the same blob format. Returns hex(nonce ‖ ciphertext ‖ tag).
-  def encrypt_secret(plaintext) do
-    key = at_rest_key()
-    nonce = :crypto.strong_rand_bytes(12)
-    blob = Nebu.Media.Crypto.encrypt(plaintext, key, nonce)
-    Base.encode16(nonce <> blob, case: :lower)
-  end
+  # Encrypts the OIDC client secret for at-rest storage. Public so the bootstrap-mode
+  # OIDC confirm path (Nebu.Admin.Auth) and the acceptance tests can round-trip the
+  # same blob format. Returns a v2 blob.
+  def encrypt_secret(plaintext), do: Nebu.Web.SecretBox.encrypt(plaintext, aad: client_secret_aad())
+
+  # secretbox-aad-adoption (AC4): bound to the fixed `server_config.oidc_client_secret` context
+  # (a fixed non-empty part, so the AAD rule of `SecretBox.aad_for/2` holds).
+  defp client_secret_aad,
+    do: Nebu.Web.SecretBox.aad_for("server_config.oidc_client_secret", ["oidc_client_secret"])
 
   @doc false
-  # Decrypts a value produced by encrypt_secret/1. Kept available for the masked
-  # display / step-2 re-edit path (parity with the Go handler's decryptAES256GCM
-  # round-trip). Returns "" on any decode/auth-tag failure (never crashes the wizard).
-  def decrypt_secret(hex_blob) when is_binary(hex_blob) do
-    with {:ok, raw} <- Base.decode16(hex_blob, case: :mixed),
-         <<nonce::binary-size(12), blob::binary>> <- raw,
-         {:ok, plaintext} <- Nebu.Media.Crypto.decrypt(blob, at_rest_key(), nonce) do
-      plaintext
-    else
-      _ -> ""
+  # Decrypts a value produced by encrypt_secret/1 (or a legacy v1 hex blob). Kept
+  # available for the masked display / step-2 re-edit path. Returns "" on any
+  # decode/auth-tag/unknown-key failure (never crashes the wizard); raises only when
+  # no root secret is configured (fail closed).
+  def decrypt_secret(""), do: ""
+
+  def decrypt_secret(blob) when is_binary(blob) do
+    case Nebu.Web.SecretBox.decrypt(blob, aad: client_secret_aad()) do
+      {:ok, plaintext} -> plaintext
+      {:error, _} -> legacy_decrypt_secret(blob)
     end
   end
 
   def decrypt_secret(_), do: ""
 
-  # SHA-256 of the shared internal secret → 32-byte AES-256 key (Go: sha256.Sum256).
-  # F-1 (security review): never derive the at-rest key from an empty secret —
-  # SHA-256("") is publicly computable, so encrypting the OIDC client secret under
-  # it gives no confidentiality. Fail closed if no real internal secret is present.
-  defp at_rest_key do
-    secret =
-      case Application.get_env(:nebu_http, :admin_secret_at_rest) do
-        s when is_binary(s) and s != "" ->
-          s
-
-        _ ->
-          case System.get_env("NEBU_INTERNAL_SECRET_FILE") do
-            nil -> System.get_env("NEBU_INTERNAL_SECRET", "")
-            path -> path |> File.read!() |> String.trim()
-          end
-      end
-
-    if secret == "" do
-      raise "admin secret-at-rest key unavailable: set NEBU_INTERNAL_SECRET_FILE " <>
-              "or NEBU_INTERNAL_SECRET (refusing to encrypt the OIDC client secret " <>
-              "under SHA-256(\"\"))"
+  # LEGACY (read-compat for one release): blobs stored before AAD adoption (v1, v2 with empty
+  # AAD). They are re-written AAD-bound on the next bootstrap re-save (`encrypt_secret/1`).
+  # Delete this function and its call above in a later release.
+  defp legacy_decrypt_secret(blob) do
+    case Nebu.Web.SecretBox.decrypt_legacy(blob) do
+      {:ok, plaintext} -> plaintext
+      {:error, _} -> ""
     end
-
-    :crypto.hash(:sha256, secret)
   end
 
   defp parse_step(nil, draft), do: resume_step(draft)

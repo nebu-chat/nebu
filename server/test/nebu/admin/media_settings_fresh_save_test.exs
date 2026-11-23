@@ -1,19 +1,15 @@
 defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
   @moduledoc """
   The storage settings form (`POST /admin/media/settings/storage`, `.../storage/test-connection`, `GET
-  /admin/media/settings`) together with the operational calls (story `media-storage-uses-admin-config`):
+  /admin/media/settings`) together with the operational calls (story `media-storage-uses-admin-config`, reworked by
+  `media-storage-consumes-secrets`: the form has no key fields, the credentials come from `Nebu.Secrets`):
 
   * A FIRST save on a fresh config that keeps the environment's own endpoint and Use SSL and only changes the bucket,
-    region or key prefix template (blank keys) must not break the media: the next `Nebu.Media.Storage` calls succeed,
-    signed with the environment credentials (the row's endpoint is the environment's own target).
-  * Half a key pair typed: the form re-renders (200) with "Enter both the access key and the secret key", writes and
-    audits nothing, keeps the sign-in marker.
-  * The re-renders for `:secret_required`, the half pair and an invalid endpoint keep the TYPED non-secret values
-    (endpoint, bucket, region, Use SSL, template) and never echo a key.
-  * The key fields say "Not currently configured." for a row with another endpoint and no usable keys (no masked
-    environment key as if saved) and "Currently configured." when the environment keys are what is used; their hint
-    mentions Save as well as Test Connection.
-  * Test Connection with blank keys for a saved endpoint without usable keys never calls the test function.
+    region or key prefix template must not break the media: the next `Nebu.Media.Storage` calls succeed, signed with the
+    environment credentials (the row's endpoint is the environment's own target).
+  * Credential params posted by an old client are ignored: never written, never echoed.
+  * The re-render for an invalid endpoint keeps the TYPED non-secret values (endpoint, bucket, region, Use SSL, template).
+  * Test Connection for a saved endpoint without usable credentials never calls the test function.
 
   Seams as in `Nebu.Admin.MediaSettingsStorageSaveTest`; the written row is kept in an Agent so the saved config is read back.
   """
@@ -33,8 +29,6 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
   @page "/admin/media/settings"
   @save "/admin/media/settings/storage"
   @test_connection "/admin/media/settings/storage/test-connection"
-  @pair_message "Enter both the access key and the secret key"
-  @different_endpoint_message "Enter the access key and secret key to use a different endpoint"
 
   @env_endpoint "storage.example.test:9000"
   @env_akid "ENVAKIDFRESH1201"
@@ -84,10 +78,10 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
     S.install_env(%{
       "NEBU_MEDIA_STORAGE_ENDPOINT" => @env_endpoint,
       "NEBU_MEDIA_STORAGE_USE_SSL" => "false",
-      "NEBU_S3_REGION" => "env-region-1",
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY" => @env_akid,
-      "NEBU_MEDIA_STORAGE_SECRET_KEY" => @env_secret
+      "NEBU_S3_REGION" => "env-region-1"
     })
+
+    S.credentials!(@env_akid, @env_secret)
 
     {:ok, store: store}
   end
@@ -101,8 +95,6 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
         "bucket" => "fresh-bucket",
         "region" => "fresh-region",
         "use_ssl" => "false",
-        "access_key" => "",
-        "secret_key" => "",
         "s3_key_prefix_template" => "{media_id}",
         "archive_bucket" => "",
         "iam_endpoint" => "",
@@ -126,7 +118,6 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
   defp call(conn), do: @endpoint.call(conn, @endpoint.init([]))
   defp marker_kept?(conn), do: conn.private.plug_session["admin_reauth"] != nil
   defp save(params), do: admin_conn(:post, @save, params) |> with_marker() |> call()
-  defp page, do: admin_conn(:get, @page, %{}) |> call()
   defp saved?(conn), do: conn.status in [302, 303]
 
   defp assert_nothing_persisted do
@@ -171,36 +162,31 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
     end
   end
 
-  describe "half a key pair typed" do
-    for {label, keys} <- [{"access key only", %{"access_key" => "TYPEDAKID1201"}}, {"secret key only", %{"secret_key" => "typed-secret-1201"}}] do
-      test "#{label}, endpoint unchanged: the page asks for both keys, nothing is written or audited, the marker is kept", %{store: store} do
-        stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "stored-bucket", region: "r", access_key: "STOREDAKID1201", secret_key: "stored-secret-1201"})
+  describe "credential params posted by an old client" do
+    test "are ignored: no credential column is written, nothing is echoed, the save works", %{store: store} do
+      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "stored-bucket", region: "r"})
 
-        conn = save(form(Map.merge(%{"bucket" => "renamed-bucket"}, unquote(Macro.escape(keys)))))
+      conn = save(form(%{"bucket" => "renamed-bucket", "access_key" => "TYPEDAKID1201", "secret_key" => "typed-secret-1201"}))
 
-        assert conn.status == 200
-        assert conn.resp_body =~ @pair_message
-        assert_nothing_persisted()
-        assert marker_kept?(conn)
-      end
+      assert saved?(conn)
+      assert_received {:storage_written, columns}
+      refute Map.has_key?(columns, "access_key_encrypted")
+      refute Map.has_key?(columns, "secret_key_encrypted")
+      refute conn.resp_body =~ "TYPEDAKID1201"
+      refute conn.resp_body =~ "typed-secret-1201"
     end
 
-    test "on a fresh config as well" do
-      conn = save(form(%{"access_key" => "TYPEDAKID1201"}))
-      assert conn.status == 200
-      assert conn.resp_body =~ @pair_message
-      assert_nothing_persisted()
-    end
-
-    test "both keys typed: saved" do
-      assert saved?(save(form(%{"access_key" => "TYPEDAKID1201", "secret_key" => "typed-secret-1201"})))
-      assert_received {:storage_written, %{"access_key_encrypted" => _, "secret_key_encrypted" => _}}
+    test "a save without any key is a normal save (the marker is consumed)", %{store: store} do
+      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "stored-bucket", region: "r"})
+      conn = save(form(%{"bucket" => "renamed-bucket"}))
+      assert saved?(conn)
+      refute marker_kept?(conn)
     end
   end
 
-  describe "the re-render keeps the typed non-secret values and never echoes a key" do
+  describe "the re-render keeps the typed non-secret values" do
     setup %{store: store} do
-      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "stored-bucket", region: "stored-region", access_key: "STOREDAKID1201", secret_key: "stored-secret-1201"})
+      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "stored-bucket", region: "stored-region"})
       :ok
     end
 
@@ -218,26 +204,7 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
 
     @typed %{"bucket" => "typed-bucket", "region" => "typed-region", "use_ssl" => "true", "s3_key_prefix_template" => "{year}/{media_id}"}
 
-    test "a different endpoint without keys (:secret_required)" do
-      conn = save(form(Map.merge(@typed, %{"endpoint" => "93.184.216.35:9000"})))
-      assert conn.resp_body =~ @different_endpoint_message
-      assert_typed_values_kept(conn, "93.184.216.35:9000")
-      assert_nothing_persisted()
-    end
-
-    test "half a key pair", %{store: store} do
-      conn = save(form(Map.merge(@typed, %{"endpoint" => "93.184.216.35:9000", "access_key" => "TYPEDKEYCANARY1201"})))
-      assert conn.resp_body =~ @different_endpoint_message or conn.resp_body =~ @pair_message
-      assert_typed_values_kept(conn, "93.184.216.35:9000")
-
-      stored(store, %{endpoint: @env_endpoint, use_ssl: true, bucket: "stored-bucket", region: "stored-region", access_key: "STOREDAKID1201", secret_key: "stored-secret-1201"})
-      conn = save(form(Map.merge(@typed, %{"endpoint" => @env_endpoint, "secret_key" => "typed-secret-canary-1201"})))
-      assert conn.resp_body =~ @pair_message
-      assert_typed_values_kept(conn, @env_endpoint)
-      assert_nothing_persisted()
-    end
-
-    test "an invalid endpoint (with both keys typed)" do
+    test "an invalid endpoint (with credential params of an old client)" do
       conn = save(form(Map.merge(@typed, %{"endpoint" => "93.184.216.35:9000/path", "access_key" => "TYPEDKEYCANARY1201", "secret_key" => "typed-secret-canary-1201"})))
       assert conn.resp_body =~ ~s(role="alert")
       assert_typed_values_kept(conn, "93.184.216.35:9000/path")
@@ -245,36 +212,8 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
     end
   end
 
-  describe "what the page shows for the keys" do
-    test "a row with another endpoint and NULL keys (environment keys set): both key fields say Not currently configured", %{store: store} do
-      stored(store, %{endpoint: "other.example.test:9000", use_ssl: false, bucket: "b", region: "r"})
-
-      body = page().resp_body
-      refute body =~ "Currently configured."
-      assert length(String.split(body, "Not currently configured.")) - 1 >= 2
-    end
-
-    test "a row with the environment's own endpoint and NULL keys: the environment keys are what is used, Currently configured", %{store: store} do
-      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "b", region: "r"})
-
-      body = page().resp_body
-      assert length(String.split(body, "Currently configured.")) - 1 >= 2
-    end
-
-    test "the hint of both key fields mentions Save as well as Test Connection", %{store: store} do
-      stored(store, %{endpoint: @env_endpoint, use_ssl: false, bucket: "b", region: "r"})
-      doc = doc(page())
-
-      for field <- ["access_key", "secret_key"] do
-        text = doc |> Floki.find(~s(label[for="#{field}"] span.label-text-alt)) |> Floki.text()
-        assert text =~ "Save", "#{field}: #{text}"
-        assert text =~ "Test Connection", "#{field}: #{text}"
-      end
-    end
-  end
-
-  describe "Test Connection with blank keys" do
-    test "a saved endpoint without usable keys (another than the environment's): an alert, the test function is never called", %{store: store} do
+  describe "Test Connection" do
+    test "a saved endpoint that is not the environment's and has no credentials of its own: an alert, the test function is never called", %{store: store} do
       stored(store, %{endpoint: "93.184.216.35:9000", use_ssl: false, bucket: "b", region: "r"})
 
       conn = admin_conn(:post, @test_connection, form(%{"endpoint" => "93.184.216.35:9000"})) |> call()
@@ -290,7 +229,9 @@ defmodule Nebu.Admin.MediaSettingsFreshSaveTest do
       conn = admin_conn(:post, @test_connection, form()) |> call()
 
       assert conn.status == 200
-      assert_received {:tested, %{access_key: @env_akid, secret_key: @env_secret}}
+      assert_received {:tested, tested}
+      assert Nebu.Secrets.Secret.expose(tested.access_key) == @env_akid
+      assert Nebu.Secrets.Secret.expose(tested.secret_key) == @env_secret
     end
   end
 end

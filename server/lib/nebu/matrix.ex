@@ -244,7 +244,9 @@ defmodule Nebu.Matrix do
 
   `attrs`: `user_id`, `device_id`, `client_id`, `scope` (the granted scope string, stored
   verbatim), `oauth_code_hash`, `idp_rt_enc` (the code row's SecretBox ciphertext of the IdP
-  refresh token or nil — stored, never decrypted here), `auth_time` (unix seconds or nil),
+  refresh token or nil, bound to `[user_id, device_id, client_id]`: it is opened under that pending AAD and
+  re-sealed under the session AAD in the issuing transaction; a blob of another user, device or client is
+  `{:error, :decrypt_failed}`), `auth_time` (unix seconds or nil),
   `access_ttl_seconds`.
 
   Error-aware `is_active` check first (T19), then ONE transaction: the `devices` row is upserted
@@ -257,7 +259,7 @@ defmodule Nebu.Matrix do
   `{:ok, %{access_token:, refresh_token:, expires_in:, user_id:, device_id:, scope:, auth_time:}}`,
   `{:error, :inactive}` (deactivated or unknown user) or `{:error, :unavailable}` (transient).
   """
-  @spec oauth_issue_session(map()) :: {:ok, map()} | {:error, :inactive | :unavailable | :device_in_use | :client_not_approved}
+  @spec oauth_issue_session(map()) :: {:ok, map()} | {:error, :inactive | :unavailable | :device_in_use | :client_not_approved | :decrypt_failed}
   def oauth_issue_session(attrs) when is_map(attrs) do
     Nebu.Matrix.OAuthSession.issue(attrs)
   rescue

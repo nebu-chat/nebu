@@ -1,0 +1,14 @@
+test(secrets-module): make the rate-limit isolation helper tests safe against a lazily created ETS table (test-flake-hardening-fu)
+
+- The 2nd full integration run showed 3 failures of the new RateLimitIsolationHelperTest: Plugs.RateLimit creates its
+  named table lazily and the creating process owns it; when a test process created it, the table died before on_exit ran
+  and :ets.delete raised. The module now deletes the table in setup to reproduce that order (red first), guards its
+  cleanups, lets a long-lived process own the table in the exit-contract test (so removing the helper's bucket cleanup
+  turns it red) and restores a long-lived owner in setup_all on_exit.
+- follow-ups.md: MediaDownloadStallTest on_exit stop race (cause unproven), the mid-test 401 M_UNKNOWN_TOKEN now with three
+  occurrences (RoomKeysBudget, MembershipWriteLimits AC3 (d), RoomKeysLimits real cap) and the instrumentation needed,
+  and the rule that full runs need a fresh DB volume (leftover stored secrets break MatrixSsoTest on a reused one).
+
+Pipeline: bug run, repro first, 1 fix cycle (3 MINOR), Code CLEAN, SEC skipped (test-only).
+Gate: unit 8406/8406, targeted integration in the reproduction order 106/106, 3rd full integration 14482/14486
+(2 known pre-existing, 2 unrelated: see follow-ups.md).

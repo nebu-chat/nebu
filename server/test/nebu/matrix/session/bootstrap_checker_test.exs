@@ -38,9 +38,7 @@ defmodule Nebu.Matrix.Session.BootstrapCheckerTest do
   end
 
   setup do
-    if :ets.whereis(:bootstrap_test) != :undefined do
-      :ets.delete(:bootstrap_test)
-    end
+    Nebu.Test.Ets.delete_if_present(:bootstrap_test)
 
     :ets.new(:bootstrap_test, [:named_table, :set, :public])
     Application.put_env(:session_manager, :bootstrap_checker_module, FakeBootstrapChecker)
@@ -48,9 +46,7 @@ defmodule Nebu.Matrix.Session.BootstrapCheckerTest do
     on_exit(fn ->
       Application.delete_env(:session_manager, :bootstrap_checker_module)
 
-      if :ets.whereis(:bootstrap_test) != :undefined do
-        :ets.delete(:bootstrap_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:bootstrap_test)
     end)
 
     :ok

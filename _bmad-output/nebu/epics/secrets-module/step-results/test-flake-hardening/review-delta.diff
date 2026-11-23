@@ -1,0 +1,143 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index fad29fcb..40460def 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,8 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-19
++# [test-flake-hardening] 2026-11-19T07:52Z ci-gate → cycle 1 touched 3 test files only; targeted run test/nebu/test_hygiene + media_storage_unreadable_credentials in private stack with --include integration: 23/23; full integration of cycle 0 (14482/14484) still valid for the rest, 6b skipped
++# [test-flake-hardening] 2026-11-19T07:52Z dev-story → done (cycle 1)
++# [test-flake-hardening] 2026-11-19T07:51Z code-review → 3 MINOR → cycle 1
+ # [test-flake-hardening] 2026-11-19T07:48Z ci-gate → full integration in private stack nebu_flake 14482/14484, new=0 fixed=11 (RoomTagsTest x10 + RoomKeys cap test no longer failed this run; NOT proof, flake) same=2 (OAuthSigningKeys, OAuthIdpDelegation AC6/D19); ux-gate skipped (no admin lib change)
+ # [test-flake-hardening] 2026-11-19T07:32Z dev-story → done (cycle 0)
+ # [test-flake-hardening] 2026-11-19T07:28Z test-review → MINOR (0 MAJOR, 8 MINOR)
+@@ -194,6 +197,6 @@ completed:
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-19T07:48Z"
++last_updated: "2026-11-19T07:52Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/code-review-previous.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/code-review-previous.md
+new file mode 100644
+index 00000000..66178d4d
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/code-review-previous.md
+@@ -0,0 +1,15 @@
++# code-review — cycle 0
++INFO | review-prescan.md | Prescan reported no MAJOR/MINOR/HINT lines (1194 added lines, 20 files); staged diff touches no server/lib or server/priv file and no media.storage.* secret write | none
++MINOR | server/test/nebu/media/media_storage_unreadable_credentials_test.exs:29 | own_problem_lines/1 switches from "no warning/error at all" to an ALLOWLIST of markers (Nebu.Media.Storage, Nebu.Secrets, NEBU_MEDIA_STORAGE_, SECRETS_VAL_, storage_credentials). A regression where archive_bucket/0 reads a credential/at-rest key and logs through a line without those markers (e.g. `SecretBox: ...` secret_box.ex:193, any new Nebu.Web.* key-path line, a multi-line message whose module name is not on the [level] line) is now silently ignored; the archive_bucket refutes lost strength beyond what the leak needs | invert to a narrow DENYLIST of the proven foreign line (drop lines containing "ensure_personal_room:"), or keep the allowlist AND add "SecretBox" / "NEBU_INTERNAL_SECRET" markers; the root cause (detached post-login task from an earlier test) stays recorded
++MINOR | server/test/nebu/test_hygiene/victim_isolation_contract_test.exs:113 | Item-8 pin: the positive half (`text =~ "Nebu.Media.Storage" and text =~ "NEBU_MEDIA_STORAGE_"`) is vacuous - the moduledoc (line 6) and test bodies (NEBU_MEDIA_STORAGE_ENDPOINT) already contain both strings, so it passes with no filter at all; the negative half only refutes `~r/..warning../` literals, `String.contains?(log, "[warning]")` passes (test-review MINOR at :73 still open in substance) | scope the positive check to the body of own_problem_lines/the filter fn (slice `defp own_problem_lines` .. `end`) and refute `"[warning]"`/`"[error]"` used outside that helper
++MINOR | server/test/nebu/test_hygiene/victim_isolation_contract_test.exs:133 | Item-9 adoption contract is narrower than its title "every test file that freezes the limiter clock": `freezes` only matches `fn -> <integer literal> end`; it misses `fn -> ms end` (room_keys_oauth_test_support.exs:240, to_device_oauth_test_support.exs:358), `fn -> later end` (membership_write_limits_http_test.exs:229), `fn -> 1_000_000 + 30_000 end` (session_lifetime_warning_rate_test.exs:45); `cleaners` is matched file-wide, so a `delete_all_objects` of ANY ets table satisfies it. No offender today, but a new set_clock-style polluter would pass | match any `:rate_limit_clock_fn, fn` that is not the real clock (or any put of :rate_limit_clock_fn) and require the cleaner to name the bucket table / helper (`rate_limit_buckets|@rl_table|isolate_rate_limits!|reset_rate_limits|restore_rate_limits|clear_buckets`)
++INFO | server/test/nebu/oauth/oauth_test_support.exs:135 | isolate_rate_limits!/0 verified: snapshots every :rate_limit_* key dynamically + NEBU_RATE_LIMIT_DISABLED, restores in try/after with clear_buckets, deletes added keys; on_exit LIFO means body-level put_env_restoring runs first, helper last (correct). All adopters (room_tags_test, room_account_data_hardening_test) and the helper test are async: false, so the node-global delete_all_objects never races an async module | none
++INFO | server/test/nebu/oauth/oauth_test_support.exs:135 | Helper is safe only for async: false callers (delete_all_objects + global env restore); the @doc does not say so | add "only from async: false modules" to the @doc
++INFO | server/test/nebu/matrix/room/state_predecessors_db_test.exs:535 | Root-cause fix, not a loosening: PostgreSQL prints `Bitmap Index Scan on <idx>` and `Index [Only ]Scan [Backward] using <idx>`; the new alternation accepts exactly those, still restricted to events_room_state_idx/events_room_id_ts_idx; Seq Scan refutation untouched. Plan-matcher pin (Code.eval_string of a repo regex literal, test-only) acceptable | none
++INFO | server/test/nebu/matrix/member_slice_gate_test.exs:185 | FIFO test now measures grant order at limit 1 with arrival fixed by gate queue length (bounded condition wait, 4 waiters = queue cap 4x1, accepted since len 3 < 4 at the 4th); concurrency bound kept in a separate test - removes test-side races, no assertion lost | none
++INFO | server/test/nebu/matrix/membership_write_limits_cycle1_http_test.exs:155 | New `unexpected == []` assertion is stricter/diagnostic (names 5xx/429 first), not a loosening | none
++INFO | server/test/nebu/web/oidc_plug_test.exs:593 | Unique jti/nonce per test removes the invalidated_tokens DB dependency at the root; rows (1 h expiry) still accumulate per run, harmless | none
++INFO | server/test/nebu/migration/000060_device_list_changes_test.exs:202 | is_called-aware baseline correct (never-called sequence: first nextval == last_value); `pos > before` kept | none
++INFO | server/test/nebu/web/log_store/war_room_exclusive_scope_test.exs:62 | Setup ends foreign active sessions before start_supervised!/insert_session, same SQL as handler_test/war_room_test | none
++INFO | server/test/nebu/test_hygiene/rate_limit_isolation_helper_test.exs:105 | test-review MINORs at :46/:102/:105 resolved (dynamic unknown tier key, per-key lookups, restore in after); item 1/5/6/7 pins tightened as requested (item 6 slice still runs to EOF, but the setup-anchored DELETE regex makes that harmless) | none
++INFO | docs/stories/secrets-module/follow-ups.md:182 | Section accurately separates FIXED (2,4,5,6,7-stamp,8,9 helper) from OPEN without guess-fix (1 load residual, 3, 4 RoomKeysBudget 401, 7 SyncRejoin, 9 timing part) with the needed instrumentation; the claim "other frozen-clock suites already empty the table, pinned by a source contract" is true today but the pin only covers literal-constant clocks (see MINOR above) | optionally qualify "literal-constant clock fns"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/reviewed-tree.txt
+new file mode 100644
+index 00000000..ae5d82d5
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/reviewed-tree.txt
+@@ -0,0 +1 @@
++c968d8721c8b43d864fb8e32ea0a00c06772ec6f
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 5474808b..07043ec2 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -181,7 +181,7 @@ Reports: `docs/stories/secrets-module/security-reports/secrets-compliance-harden
+ 
+ Root causes per item: `_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening/atdd-rootcauses.md`. Not run in the dev sandbox (no docker, no mix against the project): the orchestrator runs `make test-unit-elixir` and the full integration.
+ 
+-FIXED (root cause established, deterministic): 2 `StatePredecessorsDbTest` AC1(h) matcher (`Bitmap Index Scan on`, not `using`), 4 `RoomTagsTest` (module setup calls the new shared `Nebu.OAuth.TestSupport.isolate_rate_limits!/0`), 5 `WarRoomExclusiveScopeTest` (ends foreign active sessions in setup), 6 `OidcPlugTest` F-1 (unique jti / nonce per test, the rows live in `invalidated_tokens`), 7 Migration000060 stamp (`is_called`-aware baseline), 8 `MediaStorageUnreadableCredentialsTest` (assert on the storage / credential lines only), 9 shared helper `isolate_rate_limits!/0` (also adopted by `room_account_data_hardening_test.exs`; the other frozen-clock suites already empty the table, pinned by a source contract).
++FIXED (root cause established, deterministic): 2 `StatePredecessorsDbTest` AC1(h) matcher (`Bitmap Index Scan on`, not `using`), 4 `RoomTagsTest` (module setup calls the new shared `Nebu.OAuth.TestSupport.isolate_rate_limits!/0`), 5 `WarRoomExclusiveScopeTest` (ends foreign active sessions in setup), 6 `OidcPlugTest` F-1 (unique jti / nonce per test, the rows live in `invalidated_tokens`), 7 Migration000060 stamp (`is_called`-aware baseline), 8 `MediaStorageUnreadableCredentialsTest` (assert on the storage / credential lines only), 9 shared helper `isolate_rate_limits!/0` (also adopted by `room_account_data_hardening_test.exs`; the other suites that replace the limiter clock with a fake already empty the bucket table, pinned by a source contract over every `:rate_limit_clock_fn` put of a non-real clock).
+ 
+ OPEN, no deterministic reproduction, NOT guess-fixed (what instrumentation is needed):
+ 
+diff --git a/server/test/nebu/media/media_storage_unreadable_credentials_test.exs b/server/test/nebu/media/media_storage_unreadable_credentials_test.exs
+index 38e4f4cb..bb48a501 100644
+--- a/server/test/nebu/media/media_storage_unreadable_credentials_test.exs
++++ b/server/test/nebu/media/media_storage_unreadable_credentials_test.exs
+@@ -25,14 +25,13 @@ defmodule Nebu.Media.MediaStorageUnreadableCredentialsTest do
+   @missing_path "/nonexistent-nebu-dir-0201/credential-file-path-canary"
+ 
+   # `capture_log` collects the log of EVERY process of the node, also a detached task of an earlier test (post-login provisioning ->
+-  # `ensure_personal_room: DB error ...` is a `[warning]`). Only the lines that belong to the storage / credential path count here.
+-  @own_markers ["Nebu.Media.Storage", "Nebu.Secrets", "NEBU_MEDIA_STORAGE_", "SECRETS_VAL_", "storage_credentials"]
+-
++  # `ensure_personal_room: DB error ...` is a `[warning]`). That one proven foreign line is dropped; every other warning / error line
++  # of the node (SecretBox, any key path line, a new Nebu.Web.* line) still counts against the storage / credential path.
+   defp own_problem_lines(log) do
+     log
+     |> String.split("\n")
+     |> Enum.filter(fn line ->
+-      String.contains?(line, ["[warning]", "[error]"]) and String.contains?(line, @own_markers)
++      String.contains?(line, ["[warning]", "[error]"]) and not String.contains?(line, "ensure_personal_room:")
+     end)
+   end
+ 
+diff --git a/server/test/nebu/test_hygiene/victim_isolation_contract_test.exs b/server/test/nebu/test_hygiene/victim_isolation_contract_test.exs
+index f751a564..a94acca5 100644
+--- a/server/test/nebu/test_hygiene/victim_isolation_contract_test.exs
++++ b/server/test/nebu/test_hygiene/victim_isolation_contract_test.exs
+@@ -110,8 +110,17 @@ defmodule Nebu.TestHygiene.VictimIsolationContractTest do
+              "run_post_login_provisioning -> ensure_personal_room) logs `[warning] ensure_personal_room: ...` into the capture window of " <>
+              "archive_bucket/0. Refute the storage / credential lines (module, variable name, path, canary), not a log level: #{inspect(level_only)}"
+ 
+-    assert text =~ "Nebu.Media.Storage" and text =~ "NEBU_MEDIA_STORAGE_",
+-           "the filter of the captured lines must name what identifies a storage / credential line (module, variable name)"
++    # the filter helper: from `defp own_problem_lines` up to its closing `end`
++    helper = text |> slice("defp own_problem_lines", "\n  end\n") |> code()
++    outside = String.replace(code(text), helper, "")
++
++    assert helper =~ ~r/ensure_personal_room|Nebu\.Media\.Storage|NEBU_MEDIA_STORAGE_/,
++           "the filter helper (own_problem_lines) must name what separates the foreign line (ensure_personal_room) or what identifies " <>
++             "a storage / credential line (module, variable name); a mention elsewhere in the file (moduledoc, test bodies) does not count"
++
++    refute outside =~ ~r/\[(warning|error|warn)\]/,
++           "a `[warning]` / `[error]` literal outside the filter helper (e.g. `String.contains?(log, \"[warning]\")`) asserts on every " <>
++             "warning of the node again: go through own_problem_lines/1"
+   end
+ 
+   test "item 1: MemberSliceGateTest FIFO test fixes the arrival order by the gate queue, not by sleeping between spawns" do
+@@ -127,11 +136,14 @@ defmodule Nebu.TestHygiene.VictimIsolationContractTest do
+     assert fifo =~ ~r/(:sys\.get_state|await_queued|queued\()/, "the test must observe the gate queue before it spawns the next reader"
+   end
+ 
+-  test "item 9 adoption: every test file that freezes the limiter clock to a constant empties the bucket table in its own cleanup" do
+-    # a frozen-clock row is stamped with the constant, lies in the future of the real clock and never refills: whoever freezes the clock must
+-    # also empty the table (shared helper, T.reset/restore_rate_limits, or a local delete_all_objects)
+-    cleaners = ~r/(isolate_rate_limits!|reset_rate_limits|restore_rate_limits|delete_all_objects|clear_buckets)/
+-    freezes = ~r/rate_limit_clock_fn,\s*fn\s*->\s*[0-9_]+\s*end/
++  test "item 9 adoption: every test file that puts a non-real limiter clock empties the bucket table in its own cleanup" do
++    # a frozen-clock row is stamped with the fake time, lies in the future of the real clock and never refills: whoever replaces the clock
++    # must also empty the table (shared helper, T.reset/restore_rate_limits, or a local delete_all_objects of the bucket table)
++    helpers = ~r/(isolate_rate_limits!|reset_rate_limits|restore_rate_limits|clear_buckets)/
++    # a local delete_all_objects counts only when it names the bucket table (an unrelated ETS table does not)
++    direct = ~r/delete_all_objects\(\s*(:nebu_http_rate_limit_buckets|@[a-z_]*(table|buckets?))\s*\)/
++    # ANY put of a clock fn that is not the real clock (literal constant, a variable like `ms` / `later`, an arithmetic expression, an Agent)
++    freezes = ~r/rate_limit_clock_fn,\s*fn\s*->\s*(?!System\.)/
+     # the files that DEFINE or test the helper / the limiter itself, they clean up through their own contract
+     allow = ["test_hygiene/", "web/rate_limit_", "web/rate_limit_sweeper_test.exs"]
+ 
+@@ -143,11 +155,11 @@ defmodule Nebu.TestHygiene.VictimIsolationContractTest do
+       |> Enum.reject(fn rel -> Enum.any?(allow, &String.contains?(rel, &1)) end)
+       |> Enum.filter(fn rel ->
+         body = rel |> src() |> code()
+-        body =~ freezes and not (body =~ cleaners)
++        body =~ freezes and not (body =~ helpers or body =~ direct)
+       end)
+ 
+     assert offenders == [],
+-           "these files freeze the limiter clock to a constant but never empty the bucket table: #{inspect(offenders)}. " <>
++           "these files replace the limiter clock but never empty the bucket table: #{inspect(offenders)}. " <>
+              "Call Nebu.OAuth.TestSupport.isolate_rate_limits!/0 first in their setup."
+   end
+ end

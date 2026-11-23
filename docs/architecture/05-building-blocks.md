@@ -30,7 +30,9 @@ server/lib/nebu/
 ├── application.ex    ← Nebu.Application: the single supervisor tree (Bandit listener, Phoenix
 │                       PubSub + Admin endpoint, JWKS cache GenServer, Finch pool, Horde
 │                       DynamicSupervisor/Registry, Session/Presence managers, eager request-time
-│                       ETS tables: token denylist + rate-limit buckets)
+│                       ETS tables: token denylist + rate-limit buckets; boot-time
+│                       `validate_keyring!/0` before the tree starts: keyring sources readable, no
+│                       comma/newline in the current secret, every key >= 32 bytes; story secretbox-aad-adoption)
 ├── repo.ex           ← Nebu.Repo (Ecto connection pool ONLY — no schemas, no Repository layer, ADR-018)
 │   └── query_telemetry.ex ← QueryTelemetry (telemetry handler attached at boot; logs sanitized
 │                   query summary at DEBUG — source + duration_ms only, never raw SQL or bound
@@ -462,7 +464,7 @@ server/lib/nebu/
 │   │                   read-only public-API function, ADR-020-compliant) which SELECTs is_active from users; fail-closed
 │   │                   on unknown/deactivated/DB-error cases. Designed for future extension: a later story can swap in a
 │   │                   room-power-level check or a compliance-hold gate without modifying `Media.create/1` (AC4).
-│   ├── crypto.ex     ← AES-256-GCM at-rest encrypt/decrypt (ADR-011 managed key escrow); whole-blob
+│   ├── crypto.ex     ← AES-256-GCM at-rest encrypt/decrypt (ADR-011 managed key escrow; `encrypt/4`/`decrypt/4` take an AAD binary since secretbox-v2); whole-blob
 │   │                   GCM decrypt (download decrypts in memory, then decompresses via
 │   │                   `safe_maybe_gunzip/2` if `media_files.compressed=true` per ADR-029,
 │   │                   and finally serves/ranges over plaintext)
@@ -1085,7 +1087,7 @@ server/lib/nebu/
 │   │                   pre-existing boot-time `_FILE`-then-plain Docker-secret precedence from
 │   │                   `server/config/runtime.exs`) > compiled default. `access_key`/`secret_key` are
 │   │                   encrypted at rest via `Nebu.Web.SecretBox` (AES-256-GCM, key =
-│   │                   SHA-256(NEBU_INTERNAL_SECRET), fail-closed) — the SAME primitive already used
+│   │                   HKDF-SHA256 key from NEBU_INTERNAL_SECRET, v2 blobs `v2.<kid>.<hex>`, fail-closed; ADR-033 §7) — the SAME primitive already used
 │   │                   for `server_config.oidc_client_secret` and the Matrix session store's encrypted
 │   │                   refresh token, reused here rather than a fourth AES call site (`Nebu.Web` is
 │   │                   shared infra per CLAUDE.md, so this is not an ADR-020 cross-domain violation).
@@ -1105,6 +1107,25 @@ server/lib/nebu/
 │   │                   (a changed endpoint / use_ssl needs both keys); logs a
 │   │                   `media_storage_config_updated` audit entry via `Nebu.Compliance.AuditWriter`
 │   │                   naming only which field names changed, never values (secret or not).
+│   │                   **Delta (story secrets-module/media-storage-consumes-secrets, ADR-033 §7.3; supersedes the
+│   │                   statements above on `access_key`/`secret_key`, the SecretBox encryption in this module,
+│   │                   `get_for_connection/0` plaintext and the key-pair rule of `upsert/2`):** the S3 credentials are
+│   │                   the registered secrets `media.storage.access_key_id` / `media.storage.secret_access_key` of
+│   │                   `Nebu.Secrets`. `StorageConfig` stores, encrypts and caches no credential and reads no
+│   │                   credential file: `request_target/0` calls `Nebu.Secrets.fetch/1` on EVERY request
+│   │                   (`Secret.expose/1` only where the ExAws overrides are built); `get/0` returns `nil` for both
+│   │                   keys; `get_for_connection/0` returns `%Secret{}` handles. `upsert/2` answers
+│   │                   `{:error, :use_secrets_module}` to a map with `access_key` / `secret_key` (nothing written or
+│   │                   audited; `:secret_required` / `:key_pair_required` are gone) and writes
+│   │                   `target_changed_at` (database clock) when `endpoint` or `use_ssl` changes versus the effective
+│   │                   value. `credentials_status/0` (source, version, set/unset/unreadable, bound + reason, never a
+│   │                   value) feeds the settings form. Fail closed: `:storage_credentials_missing` (unset or not bound)
+│   │                   / `:storage_credentials_unreadable`. Binding (see 08-concepts.md): DB version only if
+│   │                   `created_at >= target_changed_at`; ENV only for the environment's own target;
+│   │                   `test_connection/1` attaches the stored credentials only to the stored target (else
+│   │                   `:target_credentials_required`, no request). The `*_encrypted` columns are deprecated (migration
+│   │                   000066 comments, new nullable column `target_changed_at`), no longer read or written, dropped in
+│   │                   a follow-up release.
 │   │                   (11b additions: `persisted_target/0` —
 │   │                   returns `{:ok, %{endpoint: ..., bucket: ...}}` when a media_storage_config row
 │   │                   has ever been saved, or `:fresh` if none exists — the AC4 orphan-risk-gate
@@ -1552,7 +1573,12 @@ server/lib/nebu/
 │   │                   persists; `test_connection/2` — calls StorageConfig.test_connection/1 against
 │   │                   submitted-but-unsaved candidate values, renders success/failure with fixed
 │   │                   messages (raw errors logged server-side, never interpolated into response),
-│   │                   never persists.).
+│   │                   never persists.). (secrets-module/media-storage-consumes-secrets: the storage section has NO
+│   │                   credential fields any more; it assigns `:credentials_status`
+│   │                   (`StorageConfig.credentials_status/0`) and shows source, version, set / not set and "bound to the
+│   │                   current target" with a link to `/admin/secrets`; posted credential params are ignored; the
+│   │                   "leave unchanged" key handling is gone; `test_connection/2` answers "Set credentials for this
+│   │                   target first" for a candidate that is not the stored target, without a request.)
 │   ├── media_settings_html.ex   ← Nebu.Admin.MediaSettingsHTML — embed_templates wrapper for
 │   │                   MediaSettingsController, same shape as ConfigHTML/LogsConfigHTML.
 │   │   └── templates/media_settings/index.html.heex — form template; every input wrapped in an
@@ -1940,7 +1966,21 @@ server/lib/nebu/
 │   │                   oidc_client_secret AES-256-GCM encrypted at rest via BootstrapLive.encrypt_secret/1
 │   └── bootstrap_live.ex        ← Bootstrap Wizard LiveView (DEAD-ROUTED — no longer in router.ex);
 │                       kept because Auth.oidc_config/1 and SsoLogin call encrypt_secret/decrypt_secret;
-│                       will be refactored to Nebu.Web.SecretBox in a follow-up story
+│                       `encrypt_secret/1` / `decrypt_secret/1` now delegate to Nebu.Web.SecretBox (story secretbox-v2, no private crypto copy); the blob is AAD-bound to a fixed `server_config.oidc_client_secret` context (story secretbox-aad-adoption)
+│
+├── secrets/          ← Nebu.Secrets.* — managed secrets (ADR-033, stories secrets-foundation + secrets-admin-ui + media-storage-consumes-secrets; admin UI present; first consumer: `Nebu.Media.StorageConfig`, secrets `media.storage.access_key_id` / `media.storage.secret_access_key`).
+│                       Public API `server/lib/nebu/secrets.ex` (`Nebu.Secrets`: fetch/1, status/1 (`%{source, version, fingerprint, not_after, created_at, writable?}`; `created_at` = creation time of the ACTIVE database version, `nil` for ENV / unset, no value path), list/0, history/1, put/3, revoke/3,
+│                       reveal/2, reveal_enabled?/0; SQL inline, ADR-018/020; the only module other domains call; admin UI in `admin/`, see "Secrets admin UI" below)
+│   ├── secret.ex     ← Nebu.Secrets.Secret — fetch/1 result; plaintext only via expose/1 (held in a closure); Inspect/String.Chars redacted
+│   ├── registry.ex   ← Nebu.Secrets.Registry (+ registry_validator.ex) — compile-time `module.function.name` declarations (type, max_size, required); name rules validated at compile time; production declarations: `media.storage.access_key_id`, `media.storage.secret_access_key` (both `:string`, required)
+│   ├── store.ex      ← Nebu.Secrets.Store behaviour (id/snapshot/resolve); chain order is configuration (`Nebu.Secrets.Config.stores/0`), ENV wins unless SECRETS_ALLOW_ENV_OVERWRITE
+│   ├── store/env.ex  ← ENV store: `SECRETS_VAL_<MODULE>_<FUNCTION>_<NAME>` and `_FILE` variants, positional parse; unregistered variables logged by name only
+│   ├── store/db.ex   ← DB store: versioned append-only `secrets` / `secret_versions` (migration 000065, immutability trigger, no DELETE grant); AAD-bound SecretBox v2 ciphertext
+│   ├── cache.ex      ← Nebu.Secrets.Cache GenServer — ETS `:nebu_secrets_cache` holds raw store results only (never plaintext); `:pg` "nebu_secrets" invalidation + 60 s TTL
+│   ├── cache_supervisor.ex ← Nebu.Secrets.CacheSupervisor — dedicated supervisor for the cache (generous restart intensity), started by Nebu.Application
+│   ├── config.ex     ← Nebu.Secrets.Config — allow_env_overwrite?/allow_read?/compliance_posture?/stores (`config :nebu, :secrets`, filled from env in runtime.exs)
+│   ├── boot.ex       ← Nebu.Secrets.Boot — verify!/0 (posture guard: SECRETS_ALLOW_READ=true aborts boot under compliance/unset posture; name-only ENV warnings), audit_conflicts/0 (ENV/DB conflict audit)
+│   └── migration/storage_credentials.ex ← Nebu.Secrets.Migration.StorageCredentials (media-storage-consumes-secrets, AC5) — `run/0`, a supervised `restart: :temporary` Task started right after `Nebu.Repo` in `Nebu.Application` (next to `Boot.audit_conflicts/0`), on every boot, always returns `:ok`, never aborts the boot (NOT part of `Nebu.Release.migrate/0`: no Repo there). Copies `media_storage_config.access_key_encrypted` / `secret_key_encrypted` (SecretBox v1, decrypted with the at-rest key) through `Nebu.Secrets.put/3` as version 1 (actor `system:secrets_migration`, `secret_put` audit row). Skips a secret that has ANY version or that ENV provides; imports nothing once `target_changed_at` is set; the whole run holds `pg_try_advisory_xact_lock` (a node that does not get it skips); an undecryptable value is skipped with a log line naming secret + reason, never a value; bounded DB retries (`:secrets_migration_db_attempts` / `_retry_ms`)
 │
 └── compliance/       ← Nebu.Compliance.* — four-eyes access, append-only audit-log writers, signed
                         export, GDPR erasure orchestration (deactivate → delete keys → anonymize →
@@ -2142,6 +2182,19 @@ server/lib/nebu/
 > `delete_device/2` is unchanged). The `Nebu.Matrix` facade gains `oauth_revoke_token/1`, `oauth_end_user_sessions/1` and
 > `end_all_user_devices/1` (see `Nebu.Matrix.OAuthSession` above); the erasure path (`delete_user_keys/2`, success branch only)
 > calls the OAuth/legacy session kill after its commit.
+
+### Secrets admin UI (secrets-admin-ui, ADR-033 section 4)
+
+Delta to the `secrets/` and `admin/` trees above. The Secrets pages are gated by an `admin` OR `compliance` session, not by `:require_admin`; the history page, revoke and reveal are compliance-only.
+
+| Building block | Responsibility |
+|---|---|
+| `Nebu.Admin.SecretsAccess` (`secrets_access.ex`) | plug `:gate` (admin or compliance session) and `:compliance`; `on_mount` `:require_secrets_role` / `:require_compliance`; everybody else gets 403 |
+| `Nebu.Admin.SecretsLive` (`secrets_live.ex`) | LiveView for `/admin/secrets` (`:index`, list and status) and `/admin/secrets/:name/history` (`:history`, compliance only); revoke and reveal are LiveView events, role re-checked in the handler |
+| `Nebu.Admin.SecretsController` (`secrets_controller.ex`) | `POST /admin/secrets/:name` (`:put`): plain CSRF-protected POST behind the click gate, so the value never travels in LiveView frames |
+| Router (`admin/router.ex`) | pipelines `:secrets_access` / `:secrets_compliance`; no delete route and no plain HTTP route for revoke or reveal |
+
+Compliance login is NOT built yet: no login path mints `"role" => "compliance"` in the admin session, so history, revoke and reveal are unreachable in production until the follow-up story (`docs/stories/secrets-module/follow-ups.md`).
 
 ### OAuth broker, phase 2 (gate-closing stories; ADR-033 "Phase 2 summary")
 

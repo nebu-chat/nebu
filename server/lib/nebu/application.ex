@@ -15,8 +15,25 @@ defmodule Nebu.Application do
   """
   use Application
 
+  @doc """
+  Boot-time SecretBox keyring validation (story `secretbox-aad-adoption`, AC8): returns `:ok`
+  or raises a `RuntimeError` naming only the variable and the rule (never a value or path).
+  """
+  @spec validate_keyring!() :: :ok
+  def validate_keyring!, do: Nebu.Web.SecretBox.validate_keyring!()
+
   @impl true
   def start(_type, _args) do
+    # secrets-module/secrets-foundation (ADR-033 §4): refuse to boot on a forbidden secrets
+    # configuration (SECRETS_ALLOW_READ=true in the compliance posture, an invalid
+    # NEBU_DEPLOYMENT_POSTURE). Deliberately a bare statement - no try/rescue - so a raise
+    # aborts Application.start before any ETS table or child exists.
+    Nebu.Secrets.Boot.verify!()
+
+    # secretbox-aad-adoption (AC8): validate the whole SecretBox keyring once, before anything
+    # starts (unreadable _FILE, comma/newline in the current secret, < 32 bytes).
+    validate_keyring!()
+
     # ── Boot-time ETS tables (idempotent guard — survive same-VM restarts) ──
     for {name, opts} <- [
           {:NebuSessions, [:named_table, :set, :public]},
@@ -146,6 +163,12 @@ defmodule Nebu.Application do
           # added bare here — see Nebu.Media.StorageConfig.Supervisor's
           # moduledoc for why.
           Nebu.Media.StorageConfig.Supervisor,
+          # secrets-module/secrets-foundation (ADR-033 §5): ETS cache of the raw Nebu.Secrets
+          # store snapshots (ENV name -> variable mapping, DB ciphertext rows of ACTIVE
+          # versions; never a cleartext) with :pg cluster-wide invalidation + TTL fallback.
+          # Started unconditionally, in its own dedicated Supervisor (generous restart
+          # intensity) - same shape and reasoning as the two Media config caches above.
+          Nebu.Secrets.CacheSupervisor,
           # media-security-admin-control/7-admin-notifications: subscribes to
           # Story 5b's "media:admin" broadcast and enqueues an optional outbound
           # webhook Oban job on :infected/:scan_failed (AC1). Started
@@ -224,10 +247,25 @@ defmodule Nebu.Application do
   # DB-dependent child here rather than unconditionally in the top-level list.
   # A pure-unit test run (no NEBU_DB_URL, no Nebu.Repo config) therefore starts
   # zero Oban children too, consistent with the rest of this function.
+  # secrets-module/secrets-foundation (AC10): the one-shot ENV/DB conflict audit
+  # (Nebu.Secrets.Boot.audit_conflicts/0) needs the Repo (it reads the active secret versions
+  # and writes audit_log rows), so it is started right after Nebu.Repo here. `restart:
+  # :temporary` - it runs once per boot and is never restarted, and a failure never affects
+  # the supervisor.
   defp repo_children do
     if Application.get_env(:nebu, Nebu.Repo),
       do: [
         Nebu.Repo,
+        %{
+          id: :secrets_audit_conflicts,
+          start: {Task, :start_link, [Nebu.Secrets.Boot, :audit_conflicts, []]},
+          restart: :temporary
+        },
+        %{
+          id: :secrets_storage_credentials_import,
+          start: {Task, :start_link, [Nebu.Secrets.Migration.StorageCredentials, :run, []]},
+          restart: :temporary
+        },
         {Oban, Application.fetch_env!(:nebu, Oban)},
         Nebu.Matrix.Session.Sweeper,
         Nebu.Matrix.Session.RefreshWorker,

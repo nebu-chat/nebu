@@ -89,9 +89,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerSetTypingTest do
   setup do
     # Create ETS table for FakeRoomDB.
     # Guard against stale tables from --watch reruns.
-    if :ets.info(:set_typing_test_room_db) != :undefined do
-      :ets.delete(:set_typing_test_room_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:set_typing_test_room_db)
 
     :ets.new(:set_typing_test_room_db, [:named_table, :public, :set])
 
@@ -108,21 +106,15 @@ defmodule Nebu.Matrix.EventDispatcher.ServerSetTypingTest do
     end
 
     # Clear :NebuTxnDedup between tests.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
       Application.delete_env(:event_dispatcher, :server_name)
 
-      if :ets.info(:set_typing_test_room_db) != :undefined do
-        :ets.delete(:set_typing_test_room_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:set_typing_test_room_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok
