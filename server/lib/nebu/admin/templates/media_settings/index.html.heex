@@ -218,9 +218,10 @@
 
 <h2 class="text-heading font-semibold mb-4">Storage Target</h2>
 <p class="text-text-secondary mb-4">
-  The S3/MinIO endpoint, bucket, and credentials Nebu stores media objects in. Changing the
-  endpoint or bucket while files already exist under the current target makes those files
-  unreachable — use "Test Connection" to verify new credentials before saving.
+  The S3/MinIO endpoint and bucket Nebu stores media objects in. The access key and the secret
+  key are managed as secrets on the Secrets page (versioned, audited, revocable) and are never typed
+  into this form. Changing the endpoint or bucket while files already exist under the current
+  target makes those files unreachable — use "Test Connection" to verify the target before saving.
 </p>
 
 <p
@@ -261,7 +262,7 @@
       ⚠️ Changing the endpoint or bucket does not migrate existing objects. {@orphan_warning}
       existing file(s) currently stored under the active target will become unreachable
       (download requests will 404) once this change is saved, because their storage keys will
-      no longer resolve against the new endpoint/bucket. Enter the access key and secret key again before saving.
+      no longer resolve against the new endpoint/bucket.
     </p>
     <label for="confirm_orphan_risk" class="flex items-center gap-2">
       <input
@@ -380,47 +381,46 @@
     </label>
   </div>
 
-  <h2 class="text-heading font-semibold mb-2">Credentials</h2>
+  <section data-role="storage-credentials" aria-labelledby="storage-credentials-heading" class="mb-4">
+    <h3 id="storage-credentials-heading" class="text-heading font-semibold mb-2">Credentials</h3>
 
-  <div class="flex flex-wrap gap-4 mb-4">
-    <label for="access_key" class="form-control">
-      <span class="label-text">Access key</span>
-      <input
-        type="password"
-        id="access_key"
-        name="access_key"
-        aria-invalid={@storage_save_error && "access_key" in elem(@storage_save_error, 1) && "true"}
-        aria-describedby={@storage_save_error && "access_key" in elem(@storage_save_error, 1) && "media-storage-error"}
-        class="input input-bordered"
-      />
-      <span class="label-text-alt mt-1 text-base-content/70">
-        {cond do
-          @storage_save_error -> "Required now: enter both the access key and the secret key."
-          @access_key_configured -> "Currently configured. Leave blank to keep it. Enter both keys again if you change the endpoint or Use SSL; Save and Test Connection both require them."
-          true -> "Not currently configured. Required: Save and Test Connection both need both keys."
-        end}
-      </span>
-    </label>
+    <p class="text-sm text-base-content/70 mb-2">
+      The credentials of the storage target are the secrets below. They are set, versioned and revoked on the
+      <a href="/admin/secrets" class="link">Secrets page</a>; nothing is typed here and no value is ever shown.
+    </p>
 
-    <label for="secret_key" class="form-control">
-      <span class="label-text">Secret key</span>
-      <input
-        type="password"
-        id="secret_key"
-        name="secret_key"
-        aria-invalid={@storage_save_error && "secret_key" in elem(@storage_save_error, 1) && "true"}
-        aria-describedby={@storage_save_error && "secret_key" in elem(@storage_save_error, 1) && "media-storage-error"}
-        class="input input-bordered"
-      />
-      <span class="label-text-alt mt-1 text-base-content/70">
-        {cond do
-          @storage_save_error -> "Required now: enter both the access key and the secret key."
-          @secret_key_configured -> "Currently configured. Leave blank to keep it. Enter both keys again if you change the endpoint or Use SSL; Save and Test Connection both require them."
-          true -> "Not currently configured. Required: Save and Test Connection both need both keys."
-        end}
-      </span>
-    </label>
-  </div>
+    <ul class="mb-2">
+      <li
+        :for={credential <- @credentials_status}
+        data-role="storage-credential"
+        data-secret-name={credential.name}
+        class="mb-1"
+      >
+        <span class="font-mono">{credential.name}</span>:
+        Source: <span data-field="source">{credential_source_text(credential)}</span>;
+        version: <span data-field="version">{credential_version_text(credential)}</span>;
+        state: <span data-field="state">{credential_state_text(credential)}</span>;
+        bound to the current target: <span data-field="bound">{credential_bound_text(credential)}</span>
+      </li>
+    </ul>
+
+    <p :if={Enum.any?(@credentials_status, &(&1.reason == :target_changed))} class="text-sm mb-2">
+      Set the credentials again for the new target: the active version is older than the last change of the
+      endpoint or Use SSL, so it is not used for this target any more. Set a new value on the
+      <a href="/admin/secrets" class="link">Secrets page</a>.
+    </p>
+
+    <p :if={Enum.any?(@credentials_status, &(&1.reason == :other_target))} class="text-sm mb-2">
+      The credentials from the environment only apply to the target configured in the environment. The saved target
+      is another one, so they are not used for it. Set the credentials for the saved target on the
+      <a href="/admin/secrets" class="link">Secrets page</a> (a secret provided by the environment cannot be changed there),
+      or save the environment's endpoint and Use SSL again.
+    </p>
+
+    <p :if={Enum.any?(@credentials_status, &(&1.state == :unset))} class="text-sm mb-2">
+      Media uploads and downloads fail until both credentials are set. Test Connection needs them too.
+    </p>
+  </section>
 
   <.reauth_hint id="media-storage-reauth-hint" reauth={@reauth} keys={true} class="text-sm text-base-content/70 mb-2" />
   <.reauth_control reauth={@reauth} class="btn btn-primary" describedby="media-storage-reauth-hint">Save</.reauth_control>

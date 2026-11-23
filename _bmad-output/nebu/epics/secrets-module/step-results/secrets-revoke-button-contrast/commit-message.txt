@@ -1,0 +1,10 @@
+fix(secrets-module): the Secrets history Revoke buttons meet WCAG contrast (secrets-revoke-button-contrast)
+
+First Playwright run of the Secrets scenarios (10, against a freshly built image): 9 green, the 10th ("A compliance officer revokes the active version ...") failed its axe check: the per-row Revoke button `btn-error btn-outline` has 3.9:1 contrast (red #ef4444 on the striped row #1f2937), WCAG 1.4.3 needs 4.5:1.
+
+- secrets_live.ex: the row Revoke button and the dialog's deactivate button drop `btn-outline` and use the solid `btn-error` the other admin pages use (5.58:1 on every background). Ids, data-role, labels, aria-label and behaviour unchanged.
+- e2e secrets steps: "asks to revoke" waits for `[data-phx-main].phx-connected`; a click before the LiveView socket joined was lost.
+
+Verified in the container after a fresh image build: 10/10 scoped Playwright scenarios green, secrets_live_test + secrets_controller_test 68 passed. UX gate CLEAN (2 advisories tracked in follow-ups.md), code review MINOR (staged run artifacts) fixed, Kassandra CLEAN.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

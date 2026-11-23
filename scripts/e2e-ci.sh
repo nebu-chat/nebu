@@ -16,7 +16,7 @@
 #
 # Environment (all optional):
 #   NEBU_E2E_PREBUILT=1   use the registry image of the server (docker-compose.ci.yml: $CI_REGISTRY_IMAGE/server:$CI_COMMIT_SHA, built by
-#                         the `build-server-image` job) instead of building the server image in the DinD daemon (about 5-10 minutes)
+#                         the `build-server-image-e2e` job) instead of building the server image in the DinD daemon (about 5-10 minutes)
 #   NEBU_E2E_GREP         extra Playwright arguments (a test name filter, e.g. --grep @ac6-login)
 #   NEBU_E2E_KEEP=1       leave the stack running after the run
 #
@@ -47,6 +47,8 @@ if [[ "${SUITE}" == "oauth" ]]; then
 fi
 if [[ "${NEBU_E2E_PREBUILT:-}" == "1" ]]; then
   COMPOSE+=(-f docker-compose.ci.yml)
+  # the e2e image (build-server-image-e2e) carries the e2e.secretsui.* demo declarations; the attested main image does not
+  export NEBU_SERVER_IMAGE_NAME="${NEBU_SERVER_IMAGE_NAME:-server-e2e}"
 fi
 COMPOSE+=(--profile e2e)
 

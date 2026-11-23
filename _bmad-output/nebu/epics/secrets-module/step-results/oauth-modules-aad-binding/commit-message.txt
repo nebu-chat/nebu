@@ -1,0 +1,5 @@
+feat(secrets-module): bind the OAuth broker SecretBox blobs to their row via AAD (oauth-modules-aad-binding)
+
+Pipeline: ATDD, 1 fix cycle, Code MINOR, 3 MINOR deferred, Kassandra CLEAN.
+3 MINOR findings deferred (see deferred-minor.md in the step results).
+Refs: REQ-2026-001

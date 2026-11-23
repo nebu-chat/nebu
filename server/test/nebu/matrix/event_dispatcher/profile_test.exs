@@ -56,9 +56,7 @@ defmodule Nebu.Matrix.EventDispatcher.ProfileTest do
   setup do
     # Create ETS table for FakeProfileDB.
     # Guard against stale tables from --watch reruns.
-    if :ets.info(:profile_test_db) != :undefined do
-      :ets.delete(:profile_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:profile_test_db)
 
     :ets.new(:profile_test_db, [:named_table, :public, :set])
 
@@ -78,9 +76,7 @@ defmodule Nebu.Matrix.EventDispatcher.ProfileTest do
       Application.delete_env(:event_dispatcher, :profile_db_module)
       Application.delete_env(:event_dispatcher, :server_name)
 
-      if :ets.info(:profile_test_db) != :undefined do
-        :ets.delete(:profile_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:profile_test_db)
     end)
 
     :ok

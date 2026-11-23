@@ -413,9 +413,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
   setup do
     # Create ETS tables. Guard against stale tables from --watch reruns.
     for table <- [:sync_test_db, :sync_test_pg_store_calls] do
-      if :ets.info(table) != :undefined do
-        :ets.delete(table)
-      end
+      Nebu.Test.Ets.delete_if_present(table)
     end
 
     :ets.new(:sync_test_db, [:named_table, :public, :set])
@@ -446,9 +444,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
     end
 
     # :NebuTxnDedup — clear before each test to prevent idempotency state leakage.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -459,14 +455,10 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       Application.delete_env(:event_dispatcher, :server_name)
 
       for table <- [:sync_test_db, :sync_test_pg_store_calls] do
-        if :ets.info(table) != :undefined do
-          :ets.delete(table)
-        end
+        Nebu.Test.Ets.delete_if_present(table)
       end
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok
@@ -1134,9 +1126,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1249,9 +1239,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1338,9 +1326,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1406,9 +1392,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1485,9 +1469,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1556,9 +1538,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1619,9 +1599,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1704,9 +1682,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1773,7 +1749,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       room_id = "!prevbatch1b:test.local"
 
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
-      on_exit(fn -> if :ets.info(:sync_delta_pg_store_config) != :undefined, do: :ets.delete(:sync_delta_pg_store_config) end)
+      on_exit(fn -> Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config) end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
       Application.put_env(:event_dispatcher, :messages_db_module, SyncDeltaFakeDB)
@@ -1810,9 +1786,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1877,9 +1851,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -1946,9 +1918,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2018,9 +1988,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2095,9 +2063,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2168,9 +2134,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2264,9 +2228,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2372,9 +2334,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
       :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
       on_exit(fn ->
-        if :ets.info(:sync_delta_pg_store_config) != :undefined do
-          :ets.delete(:sync_delta_pg_store_config)
-        end
+        Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
       end)
 
       Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)
@@ -2547,7 +2507,7 @@ defmodule Nebu.Matrix.EventDispatcher.SyncTest do
     :ets.new(:sync_delta_pg_store_config, [:named_table, :public, :set])
 
     on_exit(fn ->
-      if :ets.info(:sync_delta_pg_store_config) != :undefined, do: :ets.delete(:sync_delta_pg_store_config)
+      Nebu.Test.Ets.delete_if_present(:sync_delta_pg_store_config)
     end)
 
     Application.put_env(:event_dispatcher, :pg_store_module, SyncDeltaFakePgStore)

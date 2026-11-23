@@ -1,0 +1,25 @@
+# generated: 2026-10-16
+# Epic: secrets-module
+# story compliance-admin-login done (pipeline: ATDD, 2 fix cycles, Code MINOR, 4 MINOR deferred, Kassandra CLEAN): 2026-11-18
+# story oauth-modules-aad-binding done (pipeline: ATDD, 1 fix cycle, Code MINOR, 3 MINOR deferred, Kassandra CLEAN): 2026-11-18
+# story secretbox-aad-adoption done (pipeline: ATDD, 2 fix cycles, Code MINOR, 1 MINOR deferred, Kassandra CLEAN): 2026-11-16
+# story media-storage-consumes-secrets done (pipeline: ATDD, test-review 1 MAJOR fixed, 2 fix cycles, Code MINOR, 1 MINOR deferred, Kassandra CLEAN): 2026-11-15
+# story secrets-admin-ui done (pipeline: ATDD, test-review 2 MAJOR fixed, 1 fix cycle, Code MINOR, 1 MINOR deferred, UX 3 violation(s) fixed, Kassandra CLEAN): 2026-11-13
+# story secrets-foundation done (pipeline: ATDD+Dev+Code CLEAN (3 cycles, MINORs fixed)+Kassandra CLEAN-with-advisories (1 MEDIUM, 5 LOW)): 2026-10-16
+# story secretbox-v2 done (pipeline: ATDD+Dev+Code CLEAN (3 cycles: 2 MAJOR resolved by owner, MINORs fixed)+Kassandra CLEAN (1 MEDIUM advisory)): 2026-10-16
+# Design: docs/architecture/adr/ADR-033-secrets-module.md
+project: nebu
+epic: secrets-module
+epic_status: in-progress
+
+development_status:
+  # Stories are added as they complete.
+  # Format:
+  #   <story-slug>: done | in-progress | ready-for-dev | backlog
+  secretbox-v2: done
+  secrets-foundation: done
+  secrets-admin-ui: done
+  media-storage-consumes-secrets: done
+  secretbox-aad-adoption: done
+  oauth-modules-aad-binding: done
+  compliance-admin-login: done

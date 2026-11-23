@@ -143,9 +143,7 @@ defmodule Nebu.Matrix.EventDispatcher.AuditArchiveOpsTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(:audit_archive_ops_test_db) != :undefined do
-      :ets.delete(:audit_archive_ops_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:audit_archive_ops_test_db)
     :ets.new(:audit_archive_ops_test_db, [:named_table, :public, :set])
 
     Application.put_env(:room_manager, :db_module, FakeDB)
@@ -159,9 +157,7 @@ defmodule Nebu.Matrix.EventDispatcher.AuditArchiveOpsTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -170,13 +166,9 @@ defmodule Nebu.Matrix.EventDispatcher.AuditArchiveOpsTest do
       Application.delete_env(:compliance, :audit_writer)
       Application.delete_env(:compliance, :__audit_test_pid__)
 
-      if :ets.info(:audit_archive_ops_test_db) != :undefined do
-        :ets.delete(:audit_archive_ops_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:audit_archive_ops_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

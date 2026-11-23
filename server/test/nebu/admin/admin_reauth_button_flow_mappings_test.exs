@@ -162,7 +162,8 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMappingsTest do
 
     test "the plain page has the primary link only: no refusal error and no inline link" do
       doc = S.get(@role) |> S.doc()
-      assert S.signin_hrefs(doc) == [Auth.reauth_start_path(@role)]
+      # the admin claim form and (story compliance-admin-login) the compliance claim form each carry the link of this page
+      assert S.signin_hrefs(doc) == [Auth.reauth_start_path(@role), Auth.reauth_start_path(@role)]
       assert Floki.find(doc, ~s(p[role="alert"][data-field="admin_group_claim"])) == []
       refute S.norm(doc) =~ @inline_link
     end
@@ -270,7 +271,9 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMappingsTest do
       for {page, marker} <- [{@claim, nil}, {@claim, [ago: 400]}, {@role, nil}, {@role, [path: @claim]}] do
         doc = S.get(page, marker) |> S.doc()
         S.assert_clean_links!(doc, [page])
-        assert length(S.signin_hrefs(doc)) == 1, "stale: one link, not none (a vacuous check proves nothing)"
+        # the role mapping page holds two marker forms (admin claim, compliance claim), each with its own link
+        expected = if page == @role, do: 2, else: 1
+        assert length(S.signin_hrefs(doc)) == expected, "stale: #{expected} link(s), not none (a vacuous check proves nothing)"
       end
     end
   end

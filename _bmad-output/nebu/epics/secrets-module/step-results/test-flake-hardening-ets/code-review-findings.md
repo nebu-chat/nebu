@@ -1,0 +1,8 @@
+# code-review — cycle 1
+INFO | prescan | review-prescan.md has no MAJOR/MINOR/HINT lines | -
+INFO | server/test/nebu/test_hygiene/ets_test_support.exs:28-43 | Cycle-0 MINOR 1 FIXED: guard `is_atom or is_reference`, rescue re-raises only when :ets.info(t,:owner) is a live foreign pid (race-safe: info returns :undefined for absent), swallowed/not-swallowed documented in @doc; two new tests pin the raise (protected table, live owner) and FunctionClauseError | -
+INFO | audit.md:23-45 + docs/stories/secrets-module/follow-ups.md:221-227 | Cycle-0 MINOR 2 FIXED: rationale corrected, "Residual" section added (delete_all_objects TOCTOU, ~100 sites, media_upload_verb_test.exs:186), OPEN follow-up row proposing clear_if_present/1 | -
+INFO | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:311-320 | Cycle-0 MINOR 3 FIXED: new cond branch for `if check,` + `do:` on next line (blank lines skipped), positive self-check cases (2) and negative cases (other table, arity-2) added, blind spots listed in moduledoc | -
+INFO | server/test/nebu/test_hygiene/ets_cleanup_guard_test.exs:16-24,144-150 | Cycle-0 MINOR 4 FIXED: RED prose and Module.concat/apply indirection removed, helper called directly; dead-owner test renamed "smoke" with honest comment | -
+INFO | server/mix.exs:33 + server/test/test_helper.exs:4-7 | Cycle-0 MINOR 5 FIXED: file renamed to ets_test_support.exs with its own test_ignore_filters suffix; no remaining reference to the old name (grep) | -
+INFO | docs/stories/secrets-module/follow-ups.md:221 | FIXED row still ends with the obsolete "Fix direction: try/rescue ArgumentError" sentence (cosmetic) | optionally drop the sentence

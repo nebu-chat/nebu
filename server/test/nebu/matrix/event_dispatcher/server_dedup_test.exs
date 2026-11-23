@@ -203,7 +203,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerDedupTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(:dedup_test_db) != :undefined, do: :ets.delete(:dedup_test_db)
+    Nebu.Test.Ets.delete_if_present(:dedup_test_db)
     :ets.new(:dedup_test_db, [:named_table, :public, :set])
 
     Application.put_env(:room_manager, :db_module, DedupTestFakeDB)
@@ -218,9 +218,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerDedupTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -230,11 +228,9 @@ defmodule Nebu.Matrix.EventDispatcher.ServerDedupTest do
       Application.delete_env(:event_dispatcher, :pg_store_module)
       Application.delete_env(:event_dispatcher, :server_name)
 
-      if :ets.info(:dedup_test_db) != :undefined, do: :ets.delete(:dedup_test_db)
+      Nebu.Test.Ets.delete_if_present(:dedup_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

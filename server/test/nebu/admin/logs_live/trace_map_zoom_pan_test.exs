@@ -107,6 +107,12 @@ defmodule Nebu.Admin.LogsLive.TraceMapZoomPanTest do
   @endpoint Nebu.Admin.Endpoint
   @secret_key_base String.duplicate("nebu-trace-map-zoom-pan-test-key", 2)
 
+  # Every mount_trace_map() goes through `Nebu.Admin.Auth.on_mount/4`, which halts to /admin/bootstrap unless
+  # `bootstrap_completed?/0` is true: do not depend on a row an earlier test left in the shared DB.
+  setup do
+    Nebu.OAuth.TestSupport.install_bootstrap_completed!()
+  end
+
   # ══════════════════════════════════════════════════════════════════════
   # Test helpers — mirrors trace_map_leitstand_test.exs's own helpers
   # EXACTLY (this codebase's established per-file-duplication convention;
@@ -133,6 +139,27 @@ defmodule Nebu.Admin.LogsLive.TraceMapZoomPanTest do
   defp find(html, selector), do: html |> Floki.find(selector) |> List.first()
   defp find_all(html, selector), do: Floki.find(html, selector)
   defp attr(node, name), do: node |> List.wrap() |> Floki.attribute(name) |> List.first()
+
+  # Guards the seam of this file's fix: every mount_trace_map() must not depend on a
+  # `server_config.bootstrap_completed` row an earlier test left in the shared DB (T.install_bootstrap_completed!/0).
+  describe "bootstrap gate independence" do
+    # needs a privileged DB connection (without_bootstrap_row!/0): the DB-less CI unit job excludes :integration
+    @tag :integration
+    test "the trace map mounts and renders when no bootstrap_completed row is stored" do
+      alias Nebu.OAuth.TestSupport, as: T
+
+      T.without_bootstrap_row!()
+
+      result = mount_trace_map()
+
+      assert match?({:ok, _view, _html}, result),
+             "the Trace Map mount must not redirect to /admin/bootstrap when no bootstrap_completed row " <>
+               "is stored, got: #{inspect(result)}"
+
+      {:ok, _view, html} = result
+      assert find(parsed(html), ~s([data-testid="trace-map-zoom-reset"]))
+    end
+  end
 
   # ══════════════════════════════════════════════════════════════════════
   # AC4: Reset/fit-to-view control — static markup contract

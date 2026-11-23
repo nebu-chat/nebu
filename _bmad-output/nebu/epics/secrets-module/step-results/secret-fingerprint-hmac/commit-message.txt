@@ -1,0 +1,19 @@
+fix(secrets-module): secret fingerprints are a keyed HMAC instead of a truncated SHA-256 (secret-fingerprint-hmac)
+
+SEC Gate 2 MEDIUM #1 of the secrets-module epic: Nebu.Secrets.fingerprint/1 was the first 64 bits of an
+unsalted SHA-256, so a low-entropy secret could be guessed offline from a stored or displayed fingerprint
+(flash message, Secrets page, audit rows, imported S3 credentials).
+
+- fingerprint/1 is now HMAC-SHA256 (same 16 lower-hex characters) under a key derived from the SecretBox
+  keyring with HKDF and the purpose label nebu.secrets.fingerprint.v1 (SecretBox.derive_current_key!/1);
+  only the current key is derived, so an unreadable PREVIOUS file cannot make ENV-backed fetch/status raise.
+- New fingerprint_matches?/2 tries every keyring key (current and previous); Secrets.Boot compares
+  through it, so a root-secret rotation raises no false secret_env_conflict. A key removed from the keyring
+  legitimately no longer matches (documented).
+- No migration and no row rewrite (the secrets module is unreleased, the trigger forbids it); the comment
+  of migration 000065 was updated (comment only, accepted by the owner: not on main / in a release).
+- ADR-033 section 7, arc42 08-concepts, CHANGELOG and follow-ups.md updated (MEDIUM #1 FIXED, 3 accepted
+  LOWs recorded).
+
+Pipeline: bug run, ATDD (30 tests), test review 5 MINOR fixed, 1 fix cycle (3 MINOR), delta review CLEAN,
+Kassandra CLEAN (3 LOW).

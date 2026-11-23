@@ -1,0 +1,457 @@
+ Image nebuci-server Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 855B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 5.16kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for registry.opencode.de/oci-community/images/zendis/base:1.0.0@sha256:e0c1af6b1b67973c715212fc45d69406b3c89a6f53d8aa9d4e73391796b69812
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/node:20-alpine
+#4 DONE 0.0s
+
+#5 [internal] load metadata for docker.io/library/elixir:1.20.5-otp-29@sha256:23642332ffac151b68f7ba0029e93fba2ba6083c0944efc06087957e2109e21c
+#5 DONE 0.8s
+
+#6 [internal] load .dockerignore
+#6 transferring context: 60B done
+#6 DONE 0.0s
+
+#7 [builder 1/8] FROM docker.io/library/elixir:1.20.5-otp-29@sha256:23642332ffac151b68f7ba0029e93fba2ba6083c0944efc06087957e2109e21c
+#7 DONE 0.0s
+
+#8 [assets 1/5] FROM docker.io/library/node:20-alpine
+#8 DONE 0.0s
+
+#9 [runtime 1/6] FROM registry.opencode.de/oci-community/images/zendis/base:1.0.0@sha256:e0c1af6b1b67973c715212fc45d69406b3c89a6f53d8aa9d4e73391796b69812
+#9 DONE 0.0s
+
+#10 [internal] load build context
+#10 transferring context: 309.83kB 0.0s done
+#10 DONE 0.1s
+
+#11 [builder 3/8] RUN mix local.hex --force && mix local.rebar --force
+#11 CACHED
+
+#12 [builder 4/8] COPY mix.exs mix.lock ./
+#12 CACHED
+
+#13 [builder 2/8] WORKDIR /app
+#13 CACHED
+
+#14 [builder 5/8] RUN mix deps.get --only prod
+#14 CACHED
+
+#15 [assets 2/5] WORKDIR /app
+#15 CACHED
+
+#16 [assets 3/5] COPY assets assets
+#16 CACHED
+
+#17 [assets 4/5] COPY lib lib
+#17 DONE 0.1s
+
+#18 [builder 6/8] COPY . .
+#18 DONE 0.2s
+
+#19 [assets 5/5] RUN cd assets && npm ci --no-audit --no-fund && npm run build
+#19 1.193 
+#19 1.193 added 77 packages in 1s
+#19 1.194 npm notice
+#19 1.194 npm notice New major version of npm available! 10.8.2 -> 12.2.2
+#19 1.194 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.2
+#19 1.194 npm notice To update run: npm install -g npm@12.2.2
+#19 1.194 npm notice
+#19 1.277 
+#19 1.277 > nebu-admin-assets@0.0.0 build
+#19 1.277 > tailwindcss --input=css/app.css --output=../priv/static/assets/app.css --minify
+#19 1.277 
+#19 1.476 Browserslist: caniuse-lite is outdated. Please run:
+#19 1.476   npx update-browserslist-db@latest
+#19 1.476   Why you should do it regularly: https://github.com/browserslist/update-db#readme
+#19 1.550 
+#19 1.550 Rebuilding...
+#19 3.200 
+#19 3.200 Done in 1677ms.
+#19 DONE 3.3s
+
+#20 [builder 7/8] COPY --from=assets /app/priv/static/assets/app.css priv/static/assets/app.css
+#20 DONE 0.0s
+
+#21 [builder 8/8] RUN NEBU_E2E_SECRETS_DECLARATIONS=true MIX_ENV=prod mix release
+#21 0.563 ==> floki
+#21 0.564 Compiling 1 file (.xrl)
+#21 0.598 Compiling 2 files (.erl)
+#21 0.804 Compiling 30 files (.ex)
+#21 1.497 Generated floki app
+#21 1.509 ==> mime
+#21 1.509 Compiling 1 file (.ex)
+#21 1.562 Generated mime app
+#21 1.575 ==> libring
+#21 1.575 Compiling 5 files (.ex)
+#21 1.615 Generated libring app
+#21 1.627 ==> nimble_options
+#21 1.627 Compiling 3 files (.ex)
+#21 1.779 Generated nimble_options app
+#21 1.790 ==> plug_crypto
+#21 1.790 Compiling 5 files (.ex)
+#21 1.835 Generated plug_crypto app
+#21 1.845 ==> hpax
+#21 1.845 Compiling 4 files (.ex)
+#21 2.032 Generated hpax app
+#21 2.047 ==> mint
+#21 2.047 Compiling 1 file (.erl)
+#21 2.082 Compiling 21 files (.ex)
+#21 2.595 Generated mint app
+#21 2.815 ==> nebu
+#21 2.815 ===> Analyzing applications...
+#21 2.841 ===> Compiling mimerl
+#21 3.432 ==> jose
+#21 3.432 Compiling 113 files (.erl)
+#21 4.112 Compiling 8 files (.ex)
+#21 4.215 Generated jose app
+#21 4.232 ==> ssl_verify_fun
+#21 4.232 Compiling 7 files (.erl)
+#21 4.255 Generated ssl_verify_fun app
+#21 4.461 ==> nebu
+#21 4.461 ===> Analyzing applications...
+#21 4.490 ===> Compiling h2
+#21 4.874 ==> merkle_map
+#21 4.874 Compiling 7 files (.ex)
+#21 4.885     warning: the variable "discard_bits" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#21 4.885     │
+#21 4.885  54 │     {_, {<<_::size(discard_bits), found_leaf_direction::size(1), _::bits>>, _}} = found_leaf_node
+#21 4.885     │                    ~
+#21 4.885     │
+#21 4.885     └─ lib/merkle_map/merkle_tree_impl.ex:54:20: MerkleMap.MerkleTreeImpl.put_leaf/3
+#21 4.885 
+#21 4.886      warning: the variable "levels" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#21 4.886      │
+#21 4.886  163 │     {_, {<<_discard::size(levels), direction::size(1), _rest::bits>>, _}} = leaf
+#21 4.886      │                           ~
+#21 4.886      │
+#21 4.886      └─ lib/merkle_map/merkle_tree_impl.ex:163:27: MerkleMap.MerkleTreeImpl.do_diff_keys/3
+#21 4.886 
+#21 4.959 Generated merkle_map app
+#21 4.970 ==> decimal
+#21 4.970 Compiling 4 files (.ex)
+#21 5.395 Generated decimal app
+#21 5.407 ==> jason
+#21 5.407 Compiling 10 files (.ex)
+#21 5.991 Generated jason app
+#21 6.195 ==> nebu
+#21 6.195 ===> Analyzing applications...
+#21 6.379 ===> Compiling idna
+#21 9.315 ===> Analyzing applications...
+#21 9.339 ===> Compiling telemetry
+#21 9.479 ==> libcluster
+#21 9.479 Compiling 13 files (.ex)
+#21 9.559 Generated libcluster app
+#21 9.570 ==> thousand_island
+#21 9.570 Compiling 18 files (.ex)
+#21 9.637 Generated thousand_island app
+#21 9.648 ==> delta_crdt
+#21 9.648 Compiling 5 files (.ex)
+#21 9.656     warning: Logger.warn/1 is deprecated. Use Logger.warning/2 instead
+#21 9.656     │
+#21 9.656  81 │       Logger.warn(
+#21 9.656     │              ~
+#21 9.656     │
+#21 9.656     └─ lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+#21 9.656 
+#21 9.658     warning: Logger.warn/1 is deprecated. Use Logger.warning/2 instead
+#21 9.658     │
+#21 9.658  31 │       Logger.warn("inefficient next_dot computation")
+#21 9.658     │              ~
+#21 9.658     │
+#21 9.658     └─ lib/delta_crdt/aw_lww_map.ex:31:14: DeltaCrdt.AWLWWMap.Dots.next_dot/2
+#21 9.658 
+#21 9.746     warning: a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update:
+#21 9.746 
+#21 9.746         %DeltaCrdt.CausalCrdt.Diff{diff | continuation: truncate(continuation, state.max_sync_size)}
+#21 9.746 
+#21 9.746     but got type:
+#21 9.746 
+#21 9.746         dynamic(%{
+#21 9.746           ...,
+#21 9.746           continuation: %MerkleMap{} or %MerkleMap.MerkleTree.Diff{},
+#21 9.746           from: term(),
+#21 9.746           to: term()
+#21 9.746         })
+#21 9.746 
+#21 9.746     where "diff" was given the types:
+#21 9.746 
+#21 9.746         # type: dynamic(%{..., from: term(), to: term()})
+#21 9.746         # from: lib/delta_crdt/causal_crdt.ex:92:10
+#21 9.746         diff = reverse_diff(diff)
+#21 9.746 
+#21 9.746         # type: dynamic(%{
+#21 9.746           ...,
+#21 9.746           continuation: %MerkleMap{} or %MerkleMap.MerkleTree.Diff{},
+#21 9.746           from: term(),
+#21 9.746           to: term()
+#21 9.746         })
+#21 9.746         # from: lib/delta_crdt/causal_crdt.ex:96:20
+#21 9.746         MerkleMap.continue_partial_diff(diff.continuation, new_merkle_map, 8)
+#21 9.746 
+#21 9.746     when defining the variable "diff", you must also pattern match on "%DeltaCrdt.CausalCrdt.Diff{}"
+#21 9.746 
+#21 9.746     type warning found at:
+#21 9.746     │
+#21 9.746  98 │         %Diff{diff | continuation: truncate(continuation, state.max_sync_size)}
+#21 9.746     │         ~
+#21 9.746     │
+#21 9.746     └─ lib/delta_crdt/causal_crdt.ex:98:9: DeltaCrdt.CausalCrdt.handle_info/2
+#21 9.746 
+#21 9.746      warning: a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update:
+#21 9.746 
+#21 9.746          %DeltaCrdt.CausalCrdt.Diff{diff | from: diff.to, to: diff.from}
+#21 9.746 
+#21 9.746      but got type:
+#21 9.746 
+#21 9.746          dynamic()
+#21 9.746 
+#21 9.746      where "diff" was given the type:
+#21 9.746 
+#21 9.746          # type: dynamic()
+#21 9.746          # from: lib/delta_crdt/causal_crdt.ex:327:21
+#21 9.746          diff
+#21 9.746 
+#21 9.746      when defining the variable "diff", you must also pattern match on "%DeltaCrdt.CausalCrdt.Diff{}"
+#21 9.746 
+#21 9.746      type warning found at:
+#21 9.746      │
+#21 9.746  328 │     %Diff{diff | from: diff.to, to: diff.from}
+#21 9.746      │     ~
+#21 9.746      │
+#21 9.746      └─ lib/delta_crdt/causal_crdt.ex:328:5: DeltaCrdt.CausalCrdt.reverse_diff/1
+#21 9.746 
+#21 9.748 Generated delta_crdt app
+#21 9.951 ==> nebu
+#21 9.951 ===> Analyzing applications...
+#21 9.977 ===> Compiling telemetry_poller
+#21 10.12 ==> horde
+#21 10.12 Compiling 14 files (.ex)
+#21 10.13     warning: unused require Logger
+#21 10.13     │
+#21 10.13   2 │   require Logger
+#21 10.13     │   ~
+#21 10.13     │
+#21 10.13     └─ lib/horde/cluster.ex:2:3
+#21 10.13 
+#21 10.14     warning: unused require Logger
+#21 10.14     │
+#21 10.14   5 │   require Logger
+#21 10.14     │   ~
+#21 10.14     │
+#21 10.14     └─ lib/horde/signal_shutdown.ex:5:3
+#21 10.14 
+#21 10.27 Generated horde app
+#21 10.29 ==> db_connection
+#21 10.29 Compiling 18 files (.ex)
+#21 10.53 Generated db_connection app
+#21 10.55 ==> ecto
+#21 10.55 Compiling 56 files (.ex)
+#21 11.53 Generated ecto app
+#21 11.54 ==> phoenix_html
+#21 11.54 Compiling 6 files (.ex)
+#21 11.63 Generated phoenix_html app
+#21 11.65 ==> phoenix_template
+#21 11.65 Compiling 4 files (.ex)
+#21 11.69 Generated phoenix_template app
+#21 11.70 ==> phoenix_pubsub
+#21 11.70 Compiling 13 files (.ex)
+#21 11.83 Generated phoenix_pubsub app
+#21 12.03 ==> nebu
+#21 12.03 ===> Analyzing applications...
+#21 12.06 ===> Compiling certifi
+#21 12.24 ==> plug
+#21 12.24 Compiling 1 file (.erl)
+#21 12.30 Compiling 42 files (.ex)
+#21 13.09 Generated plug app
+#21 13.10 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#21 13.10   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#21 13.10   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#21 13.10   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#21 13.10   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#21 13.10   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#21 13.10   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#21 13.10 
+#21 13.10 ==> postgrex
+#21 13.10 Compiling 70 files (.ex)
+#21 15.05 Generated postgrex app
+#21 15.07 ==> ecto_sql
+#21 15.07 Compiling 25 files (.ex)
+#21 15.43 Generated ecto_sql app
+#21 15.45 ==> oban
+#21 15.45 Compiling 70 files (.ex)
+#21 15.75 Generated oban app
+#21 15.96 ==> nebu
+#21 15.96 ===> Analyzing applications...
+#21 15.99 ===> Compiling parse_trans
+#21 16.42 ==> nimble_pool
+#21 16.42 Compiling 2 files (.ex)
+#21 16.51 Generated nimble_pool app
+#21 16.53 ==> finch
+#21 16.53 Compiling 23 files (.ex)
+#21 16.83 Generated finch app
+#21 16.84 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#21 16.84   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#21 16.84   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#21 16.84   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#21 16.84   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#21 16.84   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#21 16.84   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#21 16.84 
+#21 16.85 ==> assent
+#21 16.85 Compiling 38 files (.ex)
+#21 16.98 Generated assent app
+#21 16.99 ==> cors_plug
+#21 16.99 Compiling 1 file (.ex)
+#21 17.02 Generated cors_plug app
+#21 17.03 ==> websock
+#21 17.03 Compiling 1 file (.ex)
+#21 17.03 Generated websock app
+#21 17.05 ==> bandit
+#21 17.05 Compiling 54 files (.ex)
+#21 17.45 Generated bandit app
+#21 17.46 ==> websock_adapter
+#21 17.46 Compiling 5 files (.ex)
+#21 17.48 Generated websock_adapter app
+#21 17.50 ==> phoenix
+#21 17.50 Compiling 75 files (.ex)
+#21 17.89 Generated phoenix app
+#21 17.92 ==> phoenix_live_view
+#21 17.92 Compiling 55 files (.ex)
+#21 18.64 Generated phoenix_live_view app
+#21 18.65 ==> sweet_xml
+#21 18.65 Compiling 2 files (.ex)
+#21 18.70      warning: the variable "size" is accessed inside size(...) of a bitstring but it was defined outside of the match. You must precede it with the pin operator
+#21 18.70      │
+#21 18.70  838 │       <<_::binary - size(size), h>> <> tail when h == ?\s or h == ?\n or h == ?\r or h == ?\t ->
+#21 18.70      │                          ~
+#21 18.70      │
+#21 18.70      └─ lib/sweet_xml.ex:838:26: SweetXml.split_last_whitespace/2
+#21 18.70 
+#21 18.75      warning: a struct for SweetXpath is expected on struct update:
+#21 18.75 
+#21 18.75          %SweetXpath{xpath | namespaces: [{to_charlist(prefix), to_charlist(uri)} | xpath.namespaces]}
+#21 18.75 
+#21 18.75      but got type:
+#21 18.75 
+#21 18.75          dynamic()
+#21 18.75 
+#21 18.75      where "xpath" was given the type:
+#21 18.75 
+#21 18.75          # type: dynamic()
+#21 18.75          # from: lib/sweet_xml.ex:245:21
+#21 18.75          xpath
+#21 18.75 
+#21 18.75      when defining the variable "xpath", you must also pattern match on "%SweetXpath{}"
+#21 18.75 
+#21 18.75      type warning found at:
+#21 18.75      │
+#21 18.75  246 │     %SweetXpath{xpath | namespaces: [{to_charlist(prefix), to_charlist(uri)}
+#21 18.75      │     ~
+#21 18.75      │
+#21 18.75      └─ lib/sweet_xml.ex:246:5: SweetXml.add_namespace/3
+#21 18.75 
+#21 18.76 Generated sweet_xml app
+#21 18.98 ==> nebu
+#21 18.98 ===> Analyzing applications...
+#21 19.37 ===> Compiling quic
+#21 21.76 ===> Analyzing applications...
+#21 21.80 ===> Compiling webtransport
+#21 22.33 ===> Analyzing applications...
+#21 22.46 ===> Compiling hackney
+#21 23.30 warning: "xref: [exclude: ...]" in your mix.exs file is deprecated, instead use: "elixirc_options: [no_warn_undefined: ...]"
+#21 23.30   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:243: Mix.Tasks.Compile.Elixir.xref_exclude_opts/2
+#21 23.30   (mix 1.20.5) lib/mix/tasks/compile.elixir.ex:142: Mix.Tasks.Compile.Elixir.run/1
+#21 23.30   (mix 1.20.5) lib/mix/task.ex:502: anonymous fn/3 in Mix.Task.run_task/5
+#21 23.30   (mix 1.20.5) lib/mix/task.compiler.ex:299: Mix.Task.Compiler.run_compiler/2
+#21 23.30   (mix 1.20.5) lib/mix/task.compiler.ex:287: Mix.Task.Compiler.run/4
+#21 23.30   (mix 1.20.5) lib/mix/tasks/compile.all.ex:75: Mix.Tasks.Compile.All.do_run/2
+#21 23.30 
+#21 23.30 ==> ex_aws
+#21 23.30 Compiling 29 files (.ex)
+#21 23.40 Generated ex_aws app
+#21 23.41 ==> ex_aws_s3
+#21 23.41 Compiling 7 files (.ex)
+#21 23.59 Generated ex_aws_s3 app
+#21 23.62 ==> nebu
+#21 23.62 Compiling 275 files (.ex)
+#21 23.83      warning: redefining @doc attribute previously set at line 82.
+#21 23.83 
+#21 23.83      Please remove the duplicate docs. If instead you want to override a previously defined @doc, attach the @doc attribute to a function head (the function signature not followed by any do-block). For example:
+#21 23.83 
+#21 23.83          @doc """
+#21 23.83          new docs
+#21 23.83          """
+#21 23.83          def on_mount(...)
+#21 23.83 
+#21 23.83      │
+#21 23.83  106 │   @doc """
+#21 23.83      │   ~~~~~~~~
+#21 23.83      │
+#21 23.83      └─ lib/nebu/admin/secrets_access.ex:106: Nebu.Admin.SecretsAccess.on_mount/4
+#21 23.83 
+#21 27.18 Generated nebu app
+#21 27.24 * assembling nebu-0.1.0 on MIX_ENV=prod
+#21 27.24 * using config/runtime.exs to configure the release at runtime
+#21 27.84 
+#21 27.84 Release created at _build/prod/rel/nebu
+#21 27.84 
+#21 27.84     # To start your system
+#21 27.84     _build/prod/rel/nebu/bin/nebu start
+#21 27.84 
+#21 27.84 Once the release is running:
+#21 27.84 
+#21 27.84     # To connect to it remotely
+#21 27.84     _build/prod/rel/nebu/bin/nebu remote
+#21 27.84 
+#21 27.84     # To stop it gracefully (you may also send SIGINT/SIGTERM)
+#21 27.84     _build/prod/rel/nebu/bin/nebu stop
+#21 27.84 
+#21 27.84 To list all commands:
+#21 27.84 
+#21 27.84     _build/prod/rel/nebu/bin/nebu
+#21 27.84 
+#21 DONE 28.0s
+
+#22 [libs 1/1] RUN set -eu; mkdir -p /libs;     find /app/_build/prod/rel/nebu -type f ( -name '*.so' -o -name 'beam.smp' -o -name 'erlexec' -o -name 'erl_child_setup' -o -name 'inet_gethost' -o -name 'epmd' ) > /tmp/elfs;     : > /tmp/needed;     while read -r f; do       out="$(ldd "$f" 2>&1 || true)";       if echo "$out" | grep -q 'not found'; then echo "unresolved library for $f:"; echo "$out"; exit 1; fi;       echo "$out" | awk '/=> \//{print $3}' >> /tmp/needed;     done < /tmp/elfs;     sort -u /tmp/needed       | grep -Ev '/(libc|libm|libdl|libpthread|librt|libresolv|libutil|libnss_[a-z]+|libcrypto|libssl|ld-linux[^/]*)\.so'       | xargs -r -I{} cp -L --parents {} /libs/;     echo "copied into runtime:"; find /libs -type f
+#22 0.145 copied into runtime:
+#22 0.145 /libs/lib/aarch64-linux-gnu/libz.so.1
+#22 0.145 /libs/lib/aarch64-linux-gnu/libzstd.so.1
+#22 0.145 /libs/lib/aarch64-linux-gnu/libstdc++.so.6
+#22 0.145 /libs/lib/aarch64-linux-gnu/libgcc_s.so.1
+#22 0.145 /libs/lib/aarch64-linux-gnu/libtinfo.so.6
+#22 DONE 0.2s
+
+#23 [runtime 2/6] RUN ["/bin/busybox", "--install", "-s", "/usr/bin"]
+#23 CACHED
+
+#24 [runtime 3/6] COPY --from=libs /libs/ /
+#24 CACHED
+
+#25 [runtime 4/6] WORKDIR /app
+#25 CACHED
+
+#26 [runtime 5/6] COPY --from=builder --chown=53111:53111 /app/_build/prod/rel/nebu ./
+#26 DONE 0.3s
+
+#27 [runtime 6/6] COPY --chown=53111:53111 --chmod=0555 healthcheck.sh /app/healthcheck
+#27 DONE 0.0s
+
+#28 exporting to image
+#28 exporting layers
+#28 exporting layers 0.2s done
+#28 writing image sha256:9f02220261bdbfbaef3c9188e178b4dedff00fc2b5746115b6bf1f810a36fefe done
+#28 naming to docker.io/library/nebuci-server done
+#28 DONE 0.2s
+
+#29 resolving provenance for metadata file
+#29 DONE 0.0s
+ Image nebuci-server Built 

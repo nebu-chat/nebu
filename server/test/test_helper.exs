@@ -1,5 +1,16 @@
 ExUnit.start()
 
+# bugfix test-flake-hardening-ets: `Nebu.Test.Ets.delete_if_present/1`, the one shared race-free "delete this ETS table" helper (a check-then-delete
+# of a named table is a TOCTOU against the asynchronous freeing of a dead owner's table). Loaded FIRST, before every other support file, so that support
+# files calling it compile without an undefined-module warning (--warnings-as-errors); it depends on nothing. The file name ends with
+# `ets_test_support.exs`, a suffix listed in `test_ignore_filters` in mix.exs (support file, not a test file).
+Code.require_file("nebu/test_hygiene/ets_test_support.exs", __DIR__)
+
+# bugfix test-flake-hardening-perf: `Nebu.Test.PerfLimits` (two-level limits `target` / `limit` for measured row counts, and `skip_unless_perf_run/0`, the guard of
+# the :perf chunk), used by the plan / rows-read tests that are tagged :perf. Loaded before the test files are compiled (they call `skip_unless_perf_run/0` in a
+# module attribute). Its file name ends with `perf_limits_test_support.exs`, a suffix listed in `test_ignore_filters` in mix.exs (support file, not a test file).
+Code.require_file("nebu/test_hygiene/perf_limits_test_support.exs", __DIR__)
+
 # media-security-admin-control/2d-download-stall-mechanism (fix-cycle 1,
 # MINOR-1): eager-init the download-stall :atomics counter here too, so a unit
 # run that exercises Nebu.Media.DownloadStall reaches counter_ref/0's pure
@@ -16,6 +27,13 @@ Nebu.Media.DownloadStall.init_counter()
 # MemberSliceGateTest: gate throughput). Their result depends on the hardware, not on the code: on a laptop with Docker Desktop they fail in every run
 # (median 414-437 ms), and a failing budget hides real failures in `make test-integration`. They are excluded from every default run (unit, integration,
 # CI) and stay runnable on demand: `make test-perf` (= `mix test --only perf` against the live stack).
+#
+# bugfix test-flake-hardening-perf: the :perf chunk has a second kind of member: the PLAN / ROWS-READ tests (19 tests in 7 files of test/nebu/matrix, `@tag :perf` on
+# the single test, never on the module: the functional tests of the same file stay in the default run). Which plan the planner picks, and so how many rows of `events`
+# a read touches, depends on the statistics the predecessor modules left in the table (426 rows for 400 hidden events instead of ~23), so these tests only mean
+# something on an isolated DB without predecessor churn: `make test-perf`. They assert `Nebu.Test.PerfLimits` two-level limits (target = the healthy value, warning
+# above it, HARD limit far below a full scan) instead of exact comparisons. Those modules also carry :integration: an include of :integration wins over the
+# :perf exclusion, so each of those tests also carries `@tag skip: Nebu.Test.PerfLimits.skip_unless_perf_run()` (skipped unless the run includes :perf).
 ExUnit.configure(exclude: [:integration, :perf])
 
 # Tests tagged :no_repo assert the DB-free unit environment (no Nebu.Repo process, no
@@ -141,3 +159,7 @@ Code.require_file("nebu/oauth/consent_grant_oauth_test_support.exs", __DIR__)
 # story oauth-session-and-consent/oauth-device-default-display-name: helpers of the default device display name tests (the real flow on a chosen device id, the device
 # rows and the Matrix device API, the legacy login with a device name). The file name ends with `oauth_test_support.exs` on purpose (see above).
 Code.require_file("nebu/oauth/device_name_oauth_test_support.exs", __DIR__)
+# secrets-module/secrets-foundation (ADR-033): shared helpers (Application-env isolation,
+# fake audit repo, GenServer holder for crash-report tests, real-DB helpers) used by every
+# test under test/nebu/secrets/. Written to compile while Nebu.Secrets.* does not exist yet.
+Code.require_file("nebu/secrets/secrets_test_support.exs", __DIR__)

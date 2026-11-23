@@ -116,8 +116,61 @@ defmodule Nebu.OAuth.TestSupport do
     :ok
   end
 
+  @rl_os_env "NEBU_RATE_LIMIT_DISABLED"
+
+  @doc """
+  Shared isolation of the node-global rate limiter for one test (bugfix `test-flake-hardening`, items 3 / 4 / 9).
+
+  Call it FIRST in a `setup` of every suite that goes through the limiter, enables it, freezes its clock or tunes a tier:
+
+    * empties the bucket table on entry (a drained, future-stamped row of a suite that did not clean up
+      never refills under the real clock and answers 429 for every later test of the node);
+    * snapshots every `:nebu_http` key `:rate_limit_*` (`_disabled`, `_clock_fn`, every tier `_per_min` / `_burst`,
+      `_sweep_interval_ms`, ...) and the OS variable `NEBU_RATE_LIMIT_DISABLED`;
+    * in `on_exit` restores exactly that snapshot (keys the test ADDED are deleted), whatever the test body did to them
+      also by direct `Application.put_env/3`, and empties the bucket table again.
+
+  Must be called from the test process (it registers an `on_exit`).
+  """
+  def isolate_rate_limits! do
+    clear_buckets()
+    snapshot = rl_snapshot()
+
+    ExUnit.Callbacks.on_exit(fn ->
+      try do
+        rl_restore(snapshot)
+      after
+        clear_buckets()
+      end
+    end)
+
+    :ok
+  end
+
+  defp rl_keys do
+    :nebu_http
+    |> Application.get_all_env()
+    |> Keyword.keys()
+    |> Enum.filter(&String.starts_with?(Atom.to_string(&1), "rate_limit_"))
+  end
+
+  defp rl_snapshot do
+    %{
+      env: Map.new(rl_keys(), fn key -> {key, Application.fetch_env!(:nebu_http, key)} end),
+      os: System.get_env(@rl_os_env)
+    }
+  end
+
+  defp rl_restore(%{env: env, os: os}) do
+    for key <- rl_keys(), not Map.has_key?(env, key), do: Application.delete_env(:nebu_http, key)
+    for {key, value} <- env, do: Application.put_env(:nebu_http, key, value)
+
+    if os, do: System.put_env(@rl_os_env, os), else: System.delete_env(@rl_os_env)
+    :ok
+  end
+
   defp clear_buckets do
-    if :ets.whereis(@bucket_table) != :undefined, do: :ets.delete_all_objects(@bucket_table)
+    Nebu.Test.Ets.clear_if_present(@bucket_table)
     :ok
   end
 
@@ -1859,7 +1912,33 @@ defmodule Nebu.OAuth.TestSupport do
     uid
   end
 
-  @doc "A legacy opaque session row (MatrixSessionStore.create/1). Returns `%{at, rt}`."
+  @doc """
+  Default `expires_at` of a legacy session row that a test keeps USING (every row of `legacy_session!/3` without an explicit `:expires_at`).
+
+  It must lie safely OUTSIDE the candidate window of `Nebu.Matrix.Session.RefreshWorker`: the worker is started by `Nebu.Application` in the test VM
+  too and, every cycle, hard-deletes each `auth_api = 'legacy'` row with `expires_at <= NOW() + lookahead` that has no stored IdP refresh token (confirmed
+  rejection `:no_oidc_refresh_token`). A row created at exactly `now + 3600 s` (= the default lookahead) is a candidate from its first second, and a
+  test running when a cycle fires gets `401 M_UNKNOWN_TOKEN` (bug test-flake-hardening-rw). So: `now + worker lookahead + 3600 s` (the lookahead is
+  read from the same app env key / default the worker uses; the extra hour keeps the sliding window `NOW() + lookahead` away from the row for the
+  longest tests), but never beyond the absolute session cap `created_at + SessionConfig.matrix_session_ttl_seconds()`.
+
+  LIMITATION: the cap wins. When the effective session TTL is <= lookahead + 600 s (a test that sets the TTL to 60 s, a saved setting of 3600 s = the
+  floor) no default lies outside the window; the row is then a worker candidate. Such a test passes an explicit `expires_at:` and/or an
+  `oidc_refresh_token` itself (the pin test of the hygiene suite fails loudly under that configuration).
+
+  Tests that need a near-expiry row ON PURPOSE (RefreshWorker / expiry tests) pass an explicit `expires_at:` and stay untouched. Pinned by
+  `Nebu.TestHygiene.RefreshWorkerSessionIsolationTest`.
+  """
+  def default_session_expires_at do
+    # `:matrix_refresh_worker_lookahead_seconds` and its default 3600 s are the RefreshWorker's (`@default_lookahead_seconds`, private there).
+    lookahead = Application.get_env(:nebu_http, :matrix_refresh_worker_lookahead_seconds, 3600)
+    DateTime.add(DateTime.utc_now(), min(lookahead + 3600, Nebu.Web.SessionConfig.matrix_session_ttl_seconds()), :second)
+  end
+
+  @doc """
+  A legacy opaque session row (MatrixSessionStore.create/1). Returns `%{at, rt}`. Default `expires_at`: `default_session_expires_at/0` (outside the
+  RefreshWorker's candidate window); an explicit `:expires_at` is used as given.
+  """
   def legacy_session!(user_id, device_id, opts \\ []) do
     at = Nebu.Matrix.Session.MatrixSessionStore.generate_opaque_token()
     rt = Nebu.Matrix.Session.MatrixSessionStore.generate_opaque_token()
@@ -1870,7 +1949,7 @@ defmodule Nebu.OAuth.TestSupport do
         refresh_token: rt,
         user_id: user_id,
         device_id: device_id,
-        expires_at: Keyword.get(opts, :expires_at, DateTime.add(DateTime.utc_now(), 3600, :second)),
+        expires_at: Keyword.get_lazy(opts, :expires_at, &default_session_expires_at/0),
         oidc_refresh_token: Keyword.get(opts, :oidc_refresh_token),
         auth_time: Keyword.get(opts, :auth_time, System.system_time(:second))
       })
@@ -1943,8 +2022,80 @@ defmodule Nebu.OAuth.TestSupport do
   @doc "Runs `sql` with `params` as the PRIVILEGED migrate role (bypasses RLS; triggers still fire)."
   def privileged_sql!(sql, params \\ []), do: with_privileged_conn(fn c -> Postgrex.query!(c, sql, params) end)
 
+  @doc """
+  Deletes the stored `server_config.bootstrap_completed` row for the calling test and restores it EXACTLY in
+  `on_exit` (row present: value and set_at back, DELETE+INSERT in ONE transaction; row absent: stays absent).
+  The on_exit is registered BEFORE the DELETE so a failing test still restores. Mutates a global row: only for
+  `async: false` modules. Must be called from the test process (or a setup) because it uses `on_exit/1`.
+  """
+  def without_bootstrap_row! do
+    %{rows: prior} =
+      privileged_sql!("SELECT value, set_at FROM server_config WHERE key = 'bootstrap_completed'")
+
+    ExUnit.Callbacks.on_exit(fn ->
+      # DELETE + INSERT in ONE transaction: a failed INSERT rolls the DELETE back instead of dropping the row.
+      with_privileged_conn(fn conn ->
+        {:ok, _} =
+          Postgrex.transaction(conn, fn tx ->
+            Postgrex.query!(tx, "DELETE FROM server_config WHERE key = 'bootstrap_completed'", [])
+
+            for [value, set_at] <- prior do
+              Postgrex.query!(
+                tx,
+                "INSERT INTO server_config (key, value, set_at) VALUES ('bootstrap_completed', $1, $2)",
+                [value, set_at]
+              )
+            end
+          end)
+      end)
+    end)
+
+    privileged_sql!("DELETE FROM server_config WHERE key = 'bootstrap_completed'")
+    :ok
+  end
+
+  @doc """
+  Makes `Nebu.Admin.Auth.bootstrap_completed?/0` answer `true` for the calling test without touching the shared DB:
+  installs the `:admin_bootstrap_store` seam (`{:ok, true}` for `:bootstrap_completed?, []`, `:default` for every other
+  op) and restores the PRIOR env value in `on_exit` (never a blind delete). Admin LiveView mounts, the `:require_admin`
+  on_mount and the admin layout otherwise depend on a `server_config.bootstrap_completed` row an earlier test left behind.
+  Mutates Application env: only for `async: false` modules. Must be called from the test process (or a setup).
+  """
+  def install_bootstrap_completed! do
+    prior = Application.fetch_env(:nebu_http, :admin_bootstrap_store)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      case prior do
+        {:ok, value} -> Application.put_env(:nebu_http, :admin_bootstrap_store, value)
+        :error -> Application.delete_env(:nebu_http, :admin_bootstrap_store)
+      end
+    end)
+
+    Application.put_env(:nebu_http, :admin_bootstrap_store, fn
+      :bootstrap_completed?, [] -> {:ok, true}
+      _op, _args -> :default
+    end)
+
+    :ok
+  end
+
   @doc "Empties oauth_signing_keys (privileged). Fails (right reason) while the table does not exist."
   def reset_signing_keys!, do: privileged_sql!("DELETE FROM oauth_signing_keys")
+
+  # story oauth-modules-aad-binding: the AAD of the OAuth broker ciphertexts, for tests that read them back.
+  def signing_key_aad(kid), do: Nebu.Web.SecretBox.aad_for("oauth_signing_keys.private_jwk_enc", [kid])
+
+  def authz_verifier_aad(state), do: Nebu.Web.SecretBox.aad_for("oauth_authz_requests.idp_code_verifier_enc", [sha256_hex(state)])
+
+  def account_verifier_aad(state), do: Nebu.Web.SecretBox.aad_for("oauth_account_login_requests.idp_verifier_enc", [sha256_hex(state)])
+
+  # a consent row or a code row (string keys): the IdP refresh token travelling bound to user, device and client
+  def pending_rt_aad(row),
+    do: Nebu.Web.SecretBox.aad_for("oauth.idp_refresh_token.pending", [row["user_id"], row["device_id"], row["client_id"]])
+
+  # a matrix_sessions row (string keys) or user and device
+  def session_rt_aad(%{} = row), do: session_rt_aad(row["user_id"], row["device_id"])
+  def session_rt_aad(user_id, device_id), do: Nebu.Web.SecretBox.aad_for("matrix_sessions.oidc_refresh_token", [user_id, device_id])
 
   def signing_key_rows do
     %{rows: rows, columns: cols} = sql!("SELECT * FROM oauth_signing_keys ORDER BY created_at")

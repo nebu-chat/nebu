@@ -1,0 +1,10 @@
+test(secrets-module): the three tests that need a database are tagged :integration so the CI unit job stays DB-free (unit-job-db-tests)
+
+MR !97, `test-unit-elixir 1/4` was red (not a flake): the run test-flake-hardening-bc (27c2aab6) added three tests that call `Nebu.OAuth.TestSupport.without_bootstrap_row!/0`, which opens a privileged DB connection (raises "NEBU_DB_URL_MIGRATE (or NEBU_DB_URL) is not set"). The CI unit job runs `mix test --warnings-as-errors --partitions 4` without a database and excludes `:integration`; the three tests were untagged, so they failed there (which shard depends on the file hash). All earlier local runs used `--include integration` with a DB.
+
+- `@tag :integration` on exactly those three tests (AdminSecretAadTest "the own-sub mount stays alive when no bootstrap_completed row is stored", TraceMapZoomPanTest "bootstrap gate independence", AdminTokenRefreshTest "an open Dashboard LiveView stays mounted when no bootstrap_completed row is stored"); the rest of each module stays in the unit job.
+- New source-scan guard `test_hygiene/db_test_tag_guard_test.exs`: every test that calls `without_bootstrap_row!` is tagged :integration (test tag, describetag or moduletag); it finds the four known callers, so an empty scan cannot pass.
+
+Verified in the container: the CI unit command without any DB env was red on exactly these three tests before and passes after (8460 passed, 8 skipped, 6187 excluded); the three tests plus the guard pass with `--include integration` against a DB (42 passed). Code review CLEAN; security prescan not-needed (test-only).
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>

@@ -30,7 +30,7 @@ defmodule Nebu.Web.RateLimitTakeAllTest do
   @env_keys [:rate_limit_disabled, :rate_limit_clock_fn]
 
   setup do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
 
     snapshot = for key <- @env_keys, do: {key, Application.fetch_env(:nebu_http, key)}
     Application.delete_env(:nebu_http, :rate_limit_disabled)
@@ -50,7 +50,7 @@ defmodule Nebu.Web.RateLimitTakeAllTest do
       end
 
       if Process.alive?(clock), do: Agent.stop(clock)
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
     end)
 
     {:ok, clock: clock}

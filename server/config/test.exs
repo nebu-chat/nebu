@@ -78,3 +78,43 @@ config :compliance, :workers, []
 # require a live Nebu.Repo connection. Tests that need to verify audit emission
 # override this via Application.put_env(:compliance, :audit_writer, FakeAuditWriter).
 config :compliance, :audit_writer, Nebu.Compliance.NoOpAuditWriter
+
+# secrets-module/secrets-foundation (ADR-033): test-only registry declarations.
+#
+# `Nebu.Secrets.Registry` reads these via
+# `Application.compile_env(:nebu, :secrets_extra_declarations, [])` and appends them
+# to its (currently empty) production list, so they are NEVER compiled into a dev/prod
+# build (config/test.exs is the only place this key is set).
+#
+# Shape: a list of plain maps with exactly these keys (the dev agent builds the
+# `Nebu.Secrets.Registry` entries from them):
+#
+#   name:     "module.function.name"  (AC1 regexes)
+#   type:     :string | :pem
+#   max_size: positive integer (bytes of plaintext)
+#   label:    human label
+#   required: boolean (a `required` secret can never lose its last non-revoked version)
+#
+# The five names from the story's Dev Notes come first; the rest are additions the ATDD
+# tests need (exact-match-first `_FILE` rule, many-underscore names, dedicated rows for
+# the immutability / AAD-poisoning tests so the DB state of the others stays untouched).
+config :nebu, :secrets_extra_declarations, [
+  %{name: "test.alpha.plain_key", type: :string, max_size: 4096, label: "Test plain key", required: false},
+  %{name: "test.alpha.required_key", type: :string, max_size: 4096, label: "Test required key", required: true},
+  %{name: "test.alpha.hyphen-key", type: :string, max_size: 4096, label: "Test hyphen key", required: false},
+  %{name: "test.alpha.cert_pem", type: :pem, max_size: 16_384, label: "Test PEM", required: false},
+  %{name: "test.beta.small", type: :string, max_size: 16, label: "Test small", required: false},
+  # `_FILE` exact-match-first rule: `exact_file` is itself a registered name, so the
+  # variable SECRETS_VAL_TEST_ALPHA_EXACT_FILE addresses `exact_file` (a plain value),
+  # NOT the `_FILE` variant of `exact`.
+  %{name: "test.alpha.exact", type: :string, max_size: 4096, label: "Test exact", required: false},
+  %{name: "test.alpha.exact_file", type: :string, max_size: 4096, label: "Test exact file", required: false},
+  # Name with several underscores (positional parse: everything after the 4th part).
+  %{name: "test.beta.many_part_name_here", type: :string, max_size: 4096, label: "Test many parts", required: false},
+  # Dedicated rows for DB-level probes (immutability trigger, AAD poisoning).
+  %{name: "test.beta.probe", type: :string, max_size: 4096, label: "Test probe", required: false},
+  %{name: "test.beta.poison", type: :string, max_size: 4096, label: "Test poison", required: false},
+  # secrets-admin-ui: dedicated row for the admin UI tests that write DB versions while ENV provides the same name (ENV-locked state, overwrite
+  # control, ledger of a locked secret); `test.alpha.exact` must never get a DB version (the precedence / audit / revoke tests rely on that).
+  %{name: "test.beta.ui_env", type: :string, max_size: 4096, label: "Test UI env", required: false}
+]

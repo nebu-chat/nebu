@@ -533,7 +533,7 @@ defmodule Nebu.OAuth.OAuthSigningKeyRotationTest do
   # the base64url `d` member of every signing-key row that decrypts under the CURRENT secret (test helper only)
   defp private_d_values do
     for r <- T.signing_key_rows(),
-        {:ok, plain} <- [Nebu.Web.SecretBox.decrypt(r["private_jwk_enc"])],
+        {:ok, plain} <- [Nebu.Web.SecretBox.decrypt(r["private_jwk_enc"], aad: T.signing_key_aad(r["kid"]))],
         {:ok, %{"d" => d}} <- [Jason.decode(plain)],
         do: d
   end
@@ -554,7 +554,7 @@ defmodule Nebu.OAuth.OAuthSigningKeyRotationTest do
       # the secret changes: the active key's ciphertext was written under another secret
       Application.put_env(:nebu_http, :admin_secret_at_rest, "rotated-secret-" <> T.rand())
       # the per-node cache holds the DECODED key (keyed by kid + ciphertext); a restarted node would not have it
-      if :ets.whereis(@key_cache) != :undefined, do: :ets.delete_all_objects(@key_cache)
+      Nebu.Test.Ets.clear_if_present(@key_cache)
       {:ok, old: old, ds: ds}
     end
 

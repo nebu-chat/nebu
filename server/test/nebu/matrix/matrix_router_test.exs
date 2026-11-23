@@ -455,14 +455,10 @@ defmodule Nebu.Web.MatrixRouterTest do
       Application.delete_env(:nebu_http, :rate_limit_disabled)
 
       # Clean the shared bucket table so the count starts fresh.
-      if :ets.whereis(:nebu_http_rate_limit_buckets) != :undefined do
-        :ets.delete_all_objects(:nebu_http_rate_limit_buckets)
-      end
+      Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets)
 
       on_exit(fn ->
-        if :ets.whereis(:nebu_http_rate_limit_buckets) != :undefined do
-          :ets.delete_all_objects(:nebu_http_rate_limit_buckets)
-        end
+        Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets)
 
         case prev_app do
           nil -> Application.delete_env(:nebu_http, :rate_limit_disabled)
@@ -625,9 +621,7 @@ defmodule Nebu.Web.MatrixRouterTest do
       token: token
     } do
       # Clean the denylist so a prior test cannot mask the behaviour.
-      if :ets.whereis(:nebu_http_token_denylist) != :undefined do
-        :ets.delete_all_objects(:nebu_http_token_denylist)
-      end
+      Nebu.Test.Ets.clear_if_present(:nebu_http_token_denylist)
 
       # 1. The token works before logout.
       before = call(:get, "/_matrix/client/v3/sync", nil, auth(token))

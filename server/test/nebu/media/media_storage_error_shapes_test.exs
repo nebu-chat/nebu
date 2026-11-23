@@ -10,13 +10,16 @@ defmodule Nebu.Media.MediaStorageErrorShapesTest do
   import ExUnit.CaptureLog
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.StorageAdminTargetSupport, as: T
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   @server_text "SERVERCONTROLLEDTEXTCANARY0901"
 
   setup do
     T.isolate!()
+    SS.db_credentials!("ROWAKIDSHAPE0901", "row-secret-shape-0901")
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
     T.install_env(%{})
@@ -34,9 +37,7 @@ defmodule Nebu.Media.MediaStorageErrorShapesTest do
         use_ssl: false,
         region: "shape-region-9",
         bucket: "shape-bucket",
-        archive_bucket: "shape-archive-bucket",
-        access_key: "ROWAKIDSHAPE0901",
-        secret_key: "row-secret-shape-0901"
+        archive_bucket: "shape-archive-bucket"
       })
     )
   end
@@ -77,7 +78,7 @@ defmodule Nebu.Media.MediaStorageErrorShapesTest do
 
   test "a refused connection is an atom reason as well" do
     T.install_row(
-      T.saved_row(%{endpoint: "127.0.0.1:#{T.closed_port()}", use_ssl: false, region: "r", bucket: "b", access_key: "ROWAKIDSHAPE0901", secret_key: "row-secret-shape-0901"})
+      T.saved_row(%{endpoint: "127.0.0.1:#{T.closed_port()}", use_ssl: false, region: "r", bucket: "b"})
     )
 
     for {name, fun, _expect} <- T.operations() do

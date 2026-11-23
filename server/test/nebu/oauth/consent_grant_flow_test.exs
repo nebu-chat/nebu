@@ -196,7 +196,7 @@ defmodule Nebu.OAuth.ConsentGrantFlowTest do
       assert row["client_nonce"] == nonce
       assert row["response_mode"] == "fragment"
       assert row["auth_time_s"] == t, "the raw auth_time claim, as on the consent path"
-      assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"]), "the IdP refresh token is stored encrypted, like after an Allow"
+      assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"], aad: T.pending_rt_aad(row)), "the IdP refresh token is stored encrypted, like after an Allow"
       assert row["device_holder_checked"] == true
       assert row["device_holder_client_id"] == nil
       assert row["used_at"] == nil

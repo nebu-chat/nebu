@@ -69,6 +69,9 @@ defmodule Nebu.OAuth.OAuthAdminClientsTest do
   setup do
     Application.put_env(:nebu_http, :admin_csrf_bypass, true)
     T.enable_oauth()
+    # the admin layout/sidebar and the admin plugs read `bootstrap_completed?/0`: no dependency on a row an earlier
+    # test left in the shared DB
+    T.install_bootstrap_completed!()
     {:ok, ids} = Agent.start(fn -> [] end)
     {:ok, users} = Agent.start(fn -> [] end)
 
@@ -301,6 +304,16 @@ defmodule Nebu.OAuth.OAuthAdminClientsTest do
       assert [r] = Floki.find(d, ~s(a[data-navkey="oauth-revoked-clients"]))
       assert Floki.attribute(r, "href") == [@revoked_path]
       assert Floki.find(d, ~s(a[data-navkey="oauth-pending-clients"])) != [], "P2's entry stays"
+    end
+
+    # Guards the seam of this file's fix: the sidebar/layout must not depend on a `server_config.bootstrap_completed`
+    # row an earlier test left in the shared DB (T.install_bootstrap_completed!/0).
+    test "the sidebar renders when no bootstrap_completed row is stored", %{ids: _ids} do
+      T.without_bootstrap_row!()
+
+      d = admin_conn(:get, @clients_path) |> call() |> doc()
+      assert [a] = Floki.find(d, ~s(a[data-navkey="oauth-approved-clients"]))
+      assert Floki.attribute(a, "href") == [@clients_path]
     end
 
     test "a non-admin is redirected to /admin/login (or refused), an anonymous visitor redirected; every new GET route", %{ids: ids} do

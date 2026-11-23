@@ -53,7 +53,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomAlreadyStartedTest do
   end
 
   setup do
-    if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+    Nebu.Test.Ets.delete_if_present(@ets)
     :ets.new(@ets, [:named_table, :public, :set])
 
     Application.put_env(:event_dispatcher, :room_supervisor_module, FakeRoomSupervisor)
@@ -68,7 +68,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomAlreadyStartedTest do
       Application.delete_env(:event_dispatcher, :user_store_module)
       Application.delete_env(:event_dispatcher, :server_name)
       Application.delete_env(:compliance, :audit_writer)
-      if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+      Nebu.Test.Ets.delete_if_present(@ets)
     end)
 
     :ok

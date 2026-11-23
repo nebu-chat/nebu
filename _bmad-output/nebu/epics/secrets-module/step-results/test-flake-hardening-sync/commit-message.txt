@@ -1,0 +1,16 @@
+test(secrets-module): SyncConcurrentTest no longer needs a full shared rate-limit bucket (test-flake-hardening-sync)
+
+A full run failed with 429 on /sync in Nebu.Web.SyncConcurrentTest. Measured root cause: Nebu.Web.Plugs.RateLimit keeps ONE
+per-IP bucket for all tiers and every tier writes back min(its burst, refilled tokens) - cost; all Plug.Test requests come from
+127.0.0.1. The test fires 100 /sync calls in ~1.2 s (50 baseline + 50 long-poll) = the whole sync burst, so it needs ~88 tokens
+at its start; a predecessor that charged a smaller-burst tier (even 2 login calls leave 8 tokens) leaves it depleted for up to
+~10 s. Over a full run the bucket is below 88 for 4.2 % of the time (19 windows, 16 started by login/refresh).
+
+- fix: Nebu.OAuth.TestSupport.isolate_rate_limits!/0 is the first call of the module setup
+- pin: a module-level setup_all clamps the bucket of 127.0.0.1 to 9 tokens like such a predecessor and asserts the clamp took
+  effect (fails loudly with a MatchError when the limiter is disabled); the single scenario was red (429) before the fix, green after
+- measurement and probe kept under step-results/test-flake-hardening-sync-bucket; audit.md names the other /sync modules that
+  were NOT changed (calls spread over time, exposure not measured)
+
+Verified in the private stack: pin red before (0/1, 429), green after 1/1 on 5 seeds; full integration run on a fresh volume
+14515/14517 = only the 2 pre-existing failures. Test-only: no change in server/lib.

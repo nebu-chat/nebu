@@ -116,9 +116,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerModerationMetadataTest do
   setup do
     # Create ETS table for FakeRoomDB.
     # Guard against stale tables from --watch reruns.
-    if :ets.info(:moderation_metadata_test_db) != :undefined do
-      :ets.delete(:moderation_metadata_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:moderation_metadata_test_db)
 
     :ets.new(:moderation_metadata_test_db, [:named_table, :public, :set])
 
@@ -141,9 +139,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerModerationMetadataTest do
     end
 
     # Clear :NebuTxnDedup between tests.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -151,13 +147,9 @@ defmodule Nebu.Matrix.EventDispatcher.ServerModerationMetadataTest do
       Application.delete_env(:event_dispatcher, :server_name)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(:moderation_metadata_test_db) != :undefined do
-        :ets.delete(:moderation_metadata_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:moderation_metadata_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

@@ -920,6 +920,84 @@ window.addEventListener("pageshow",clear)})();
     },
   };
 
+  // secrets-module/secrets-admin-ui (AC7/AC8): the revoke confirm dialog as a real modal. The page behind it is made inert by the
+  // server render (`inert` on #secrets-background); this hook focuses the safe default (Cancel), wraps Tab / Shift+Tab inside the dialog
+  // (Escape is `phx-window-keydown` on the dialog) and returns focus when it closes: to the result notice if there is one (after a
+  // confirm the revoked version's own button is gone), else the Revoke button that opened it (`data-trigger-id`), else the page heading.
+  // Focus is returned after the patch (setTimeout 0), because the background is still inert while the dialog is being removed.
+  var SecretRevokeModal = {
+    mounted: function () {
+      var el = this.el;
+      var cancelBtn = el.querySelector("#revoke-confirm-cancel");
+      if (cancelBtn) cancelBtn.focus();
+
+      this._trapHandler = function (e) {
+        if (e.key !== "Tab") return;
+        var focusable = el.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (focusable.length === 0) return;
+        var first = focusable[0];
+        var last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !el.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      };
+      document.addEventListener("keydown", this._trapHandler, true);
+      this._triggerId = el.getAttribute("data-trigger-id");
+    },
+    destroyed: function () {
+      document.removeEventListener("keydown", this._trapHandler, true);
+      var triggerId = this._triggerId;
+      setTimeout(function () {
+        var target =
+          document.getElementById("secrets-notice") ||
+          (triggerId ? document.getElementById(triggerId) : null) ||
+          document.getElementById("secrets-heading");
+        if (target) target.focus();
+      }, 0);
+    },
+  };
+
+  // secrets-module/secrets-admin-ui (AC6): the reveal action renders the value ONCE (a transient element that the
+  // server removes again right away, so the LiveView assigns never hold it). This hook copies it from that element
+  // into the phx-update="ignore" output area, so the operator can read it until they hide it. No inline script,
+  // no storage, no clipboard access: the value only ever lives in this DOM node.
+  var SecretReveal = {
+    mounted: function () {
+      var out = document.getElementById("secret-reveal-output");
+      if (!out) return;
+      var name = this.el.getAttribute("data-name") || "";
+      var value = this.el.getAttribute("data-value") || "";
+      while (out.firstChild) out.removeChild(out.firstChild);
+      var title = document.createElement("p");
+      title.className = "font-semibold";
+      title.textContent = "Revealed value of " + name + " (shown once, hide it when you are done)";
+      var code = document.createElement("code");
+      code.className = "block break-all my-2";
+      code.setAttribute("data-role", "revealed-value");
+      code.textContent = value;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-sm btn-outline";
+      button.textContent = "Hide value";
+      button.addEventListener("click", function () {
+        // focus first (WCAG 2.4.3): the Reveal control that started it, else the page heading; only then hide
+        var origin = document.getElementById("reveal-" + name) || document.getElementById("secrets-heading");
+        if (origin) origin.focus();
+        while (out.firstChild) out.removeChild(out.firstChild);
+        out.hidden = true;
+      });
+      out.appendChild(title);
+      out.appendChild(code);
+      out.appendChild(button);
+      out.hidden = false;
+      out.focus();
+    },
+  };
+
   // media-security-admin-control/6a-routine-state-actions (AC10): the Delete
   // confirm modal's real Tab-trap. Unlike Nebu.Admin.LogsLive.DetailPanel's own
   // side panel (which explicitly documents NOT implementing a full focus trap,
@@ -2047,6 +2125,8 @@ window.addEventListener("pageshow",clear)})();
         TraceMapLeitstand: TraceMapLeitstand,
         WarRoomPill: WarRoomPill,
         MediaLoadMoreFocus: MediaLoadMoreFocus,
+        SecretReveal: SecretReveal,
+        SecretRevokeModal: SecretRevokeModal,
         MediaDeleteConfirmModal: MediaDeleteConfirmModal,
         MediaOverrideConfirmModal: MediaOverrideConfirmModal,
       },

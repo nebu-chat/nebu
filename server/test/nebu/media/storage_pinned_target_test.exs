@@ -83,6 +83,15 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
     # for hackney's 8 s connect / 30 s receive defaults). The old value is restored by the on_exit below (it is in @env_keys).
     Application.put_env(:ex_aws, :hackney_opts, @hackney_timeouts)
 
+    # story media-storage-consumes-secrets: the credentials of the stored target come from Nebu.Secrets (ENV store, a fake
+    # environment holding this file's canaries); the candidate carries none. Registered after the env restore below runs first.
+    Nebu.Secrets.TestSupport.isolate!()
+
+    Nebu.Secrets.TestSupport.set_env!(%{
+      "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => @access_key,
+      "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => @secret_key
+    })
+
     on_exit(fn ->
       Enum.each(saved, fn
         {app, key, {:ok, value}} -> Application.put_env(app, key, value)
@@ -95,11 +104,25 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
 
   # ── helpers ────────────────────────────────────────────────────────────────
 
+  # A test-connection candidate: the form carries no credential fields.
   defp candidate(endpoint, overrides \\ %{}) do
-    Map.merge(
-      %{endpoint: endpoint, bucket: "pinned-bucket", region: "us-east-1", use_ssl: false, access_key: @access_key, secret_key: @secret_key},
-      overrides
-    )
+    Map.merge(%{endpoint: endpoint, bucket: "pinned-bucket", region: "us-east-1", use_ssl: false}, overrides)
+  end
+
+  # A candidate that IS the stored target: the environment's own target is installed with the candidate's endpoint and Use SSL
+  # (no saved row), so the stored credentials (this file's canaries in the Secrets ENV store) apply to it.
+  defp stored_candidate(endpoint, overrides \\ %{}) do
+    candidate = candidate(endpoint, overrides)
+    install_stored_target!(candidate.endpoint, candidate.use_ssl)
+    candidate
+  end
+
+  defp install_stored_target!(endpoint, use_ssl) do
+    Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
+
+    Application.put_env(:nebu_http, :media_storage_env_reader, fn ->
+      %{"NEBU_MEDIA_STORAGE_ENDPOINT" => endpoint, "NEBU_MEDIA_STORAGE_USE_SSL" => to_string(use_ssl == true)}
+    end)
   end
 
   defp allow_private!, do: Application.put_env(:nebu_http, :media_storage_allow_private_endpoints, true)
@@ -198,13 +221,13 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
 
       put_resolver(resolver([@public_ip, {93, 184, 216, 35}]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:9000", %{use_ssl: true}))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:9000", %{use_ssl: true}))
 
       assert_received {:test_connection_called, c}
       assert %{host: @host, ip: @public_ip} = c.pinned_target, "the {:ok, target} of the SSRF check is thrown away"
       # the existing candidate keys are unchanged
       assert c.endpoint == "#{@host}:9000" and c.bucket == "pinned-bucket" and c.use_ssl == true
-      assert c.access_key == @access_key and c.secret_key == @secret_key
+      assert Nebu.Secrets.Secret.expose(c.access_key) == @access_key and Nebu.Secrets.Secret.expose(c.secret_key) == @secret_key
 
       assert flush_resolved() == 1, "the host must be resolved exactly once (check = pin), not once for the check and again for the request"
     end
@@ -236,13 +259,12 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       put_resolver(resolver([a.ip]))
 
       # the save path validates only (D4): it checks the endpoint (one resolution) and writes, no HTTP request is issued
-      # (a changed endpoint needs both keys in the same save, which are encrypted for the write:
-      # media-storage-uses-admin-config, fix B)
-      Application.put_env(:nebu_http, :admin_secret_at_rest, "pinned-target-test-at-rest-secret")
+      # (the endpoint change is saved without keys: credentials are managed by Nebu.Secrets; the loader says: no row yet)
+      Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
 
       assert :ok =
                StorageConfig.upsert(
-                 %{endpoint: "#{@host}:#{a.port}", access_key: "AKIA-SAVE-0001", secret_key: "save-secret-0002"},
+                 %{endpoint: "#{@host}:#{a.port}"},
                  "atdd-actor"
                )
 
@@ -266,7 +288,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       on_exit(fn -> Support.stop_recorder(b) end)
       put_resolver(rebinding_resolver(a_ip, {127, 0, 0, 1}))
 
-      result = StorageConfig.test_connection(candidate("localhost:#{a.port}"))
+      result = StorageConfig.test_connection(stored_candidate("localhost:#{a.port}"))
 
       refute_received {:accepted, :rebound},
                       "a connection reached 127.0.0.1: the host name was resolved a SECOND time by the request (DNS rebinding window)"
@@ -282,7 +304,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
       put_resolver(resolver([a.ip]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
 
       assert_received {:request, :checked, req}
       assert req.headers["host"] == "#{@host}:#{a.port}"
@@ -293,7 +315,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
       put_resolver(resolver([a.ip]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
 
       assert flush_resolved() == 1
     end
@@ -305,7 +327,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       # a second public-looking address that is not reachable here: a client that tried the 2nd answer would fail / hang
       put_resolver(resolver([a_ip, {192, 0, 2, 7}]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
       assert_received {:request, :checked, _req}
     end
   end
@@ -319,7 +341,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       Application.put_env(:ex_aws, :retries, max_attempts: 5, base_backoff_in_ms: 1, max_backoff_in_ms: 1)
       put_resolver(resolver([a.ip]))
 
-      assert {:error, {:http_error, 503, _}} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert {:error, {:http_error, 503, _}} = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
 
       assert_received {:accepted, :checked}
       refute_receive {:accepted, :checked}, 300
@@ -334,7 +356,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
       put_resolver(resolver([a.ip]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
 
       assert_received {:request, :checked, req}
       assert req.headers["host"] == "#{@host}:#{a.port}"
@@ -356,7 +378,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       Application.put_env(:ex_aws, :hackney_opts, @hackney_timeouts ++ [ssl_options: [cacerts: chain.cacerts]])
       put_resolver(resolver([a.ip]))
 
-      result = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{use_ssl: true}))
+      result = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}", %{use_ssl: true}))
 
       assert_received {:sni, :tls, @host}
       assert_received {:request, :tls, req}
@@ -374,7 +396,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       Application.put_env(:ex_aws, :hackney_opts, @hackney_timeouts ++ [ssl_options: [cacerts: chain.cacerts]])
       put_resolver(resolver([a_ip]))
 
-      result = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{use_ssl: true}))
+      result = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}", %{use_ssl: true}))
 
       assert_received {:sni, :tls, @host}
       assert {:error, _reason} = result
@@ -389,7 +411,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       Application.put_env(:ex_aws, :hackney_opts, @hackney_timeouts ++ [ssl_options: [cacerts: chain.cacerts]])
       put_resolver(resolver([a.ip]))
 
-      result = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{use_ssl: true}))
+      result = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}", %{use_ssl: true}))
 
       assert_received {:sni, :tls, @host}
       assert {:error, _reason} = result
@@ -404,7 +426,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       # no ssl_options (only the timeouts of the setup): the test root is not in certifi
       put_resolver(resolver([a.ip]))
 
-      assert {:error, _reason} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{use_ssl: true}))
+      assert {:error, _reason} = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}", %{use_ssl: true}))
       assert_received {:sni, :tls, @host}, "the TLS handshake did not reach the recorder (the refute below would be vacuous)"
       assert_receive {:tls_failed, :tls, _reason}, 2_000
       refute_received {:request, :tls, _req}
@@ -425,7 +447,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       put_resolver(fn host -> flunk("the resolver was consulted for the literal #{inspect(host)}") end)
 
       ip_string = a.ip |> :inet.ntoa() |> to_string()
-      assert :ok = StorageConfig.test_connection(candidate("#{ip_string}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{ip_string}:#{a.port}"))
 
       assert_received {:request, :checked, req}
       assert req.headers["host"] == "#{ip_string}:#{a.port}"
@@ -437,7 +459,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
       put_resolver(resolver([{10, 0, 0, 5}]))
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
       assert_received {:resolved, @host}, "the guard did not run (the resolver was not consulted): the refute below would be vacuous"
       refute_received {:accepted, :checked}
     end
@@ -447,7 +469,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
       put_resolver(resolver([@public_ip, {10, 0, 0, 5}]))
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
       assert_received {:resolved, @host}, "the guard did not run (the resolver was not consulted): the refute below would be vacuous"
       refute_received {:accepted, :checked}
     end
@@ -457,7 +479,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       b = recorder!(ip: {127, 0, 0, 1}, tag: :rebound)
       put_resolver(resolver([{127, 0, 0, 1}]))
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("#{@host}:#{b.port}"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("#{@host}:#{b.port}"))
       assert_received {:resolved, @host}, "the guard did not run (the resolver was not consulted): the refute below would be vacuous"
       refute_received {:accepted, :rebound}
     end
@@ -473,7 +495,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
         {:error, :nxdomain}
       end)
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
       assert_received {:resolved, @host}, "the guard did not run (the resolver was not consulted): the refute below would be vacuous"
       refute_received {:accepted, :checked}
 
@@ -485,8 +507,8 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
       Application.put_env(:nebu_http, :media_storage_config_writer, fn _columns, _set_at -> flunk("the writer was reached") end)
       Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("user@#{@host}:9000"))
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("#{@host}@93.184.216.34:9000"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("user@#{@host}:9000"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("#{@host}@93.184.216.34:9000"))
       assert {:error, :invalid_endpoint} = StorageConfig.upsert(%{endpoint: "user:pw@#{@host}:9000"}, "atdd-actor")
       assert StorageConfig.describe_invalid_endpoint("user@#{@host}:9000") =~ "no user info"
     end
@@ -494,7 +516,7 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
     test "a scheme-prefixed endpoint is still refused before any resolution or request (:invalid_endpoint)" do
       put_resolver(fn host -> flunk("the resolver was consulted for #{inspect(host)}") end)
 
-      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(candidate("https://#{@host}:9000"))
+      assert {:error, :invalid_endpoint} = StorageConfig.test_connection(stored_candidate("https://#{@host}:9000"))
     end
   end
 
@@ -520,12 +542,12 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
 
       put_resolver(resolver([a.ip]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
+      assert :ok = StorageConfig.test_connection(stored_candidate("#{@host}:#{a.port}"))
       assert_received {:request, :checked, _req}
       refute_received {:writer_called, _columns}
     end
 
-    test "blank keys + the STORED endpoint: the stored access key signs the request to the pinned ip of the stored endpoint" do
+    test "the STORED endpoint: the stored access key (Nebu.Secrets) signs the request to the pinned ip of the stored endpoint" do
       allow_private!()
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
 
@@ -534,22 +556,27 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
           "NEBU_MEDIA_STORAGE_ENDPOINT" => "#{@host}:#{a.port}",
           "NEBU_MEDIA_STORAGE_BUCKET" => "pinned-bucket",
           "NEBU_S3_REGION" => "us-east-1",
-          "NEBU_MEDIA_STORAGE_USE_SSL" => "false",
-          "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "STOREDACCESSKEY",
-          "NEBU_MEDIA_STORAGE_SECRET_KEY" => "stored-secret-key"
+          "NEBU_MEDIA_STORAGE_USE_SSL" => "false"
         }
       end)
 
+      Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
+
+      Nebu.Secrets.TestSupport.set_env!(%{
+        "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "STOREDACCESSKEY",
+        "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "stored-secret-key"
+      })
+
       put_resolver(resolver([a.ip]))
 
-      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{access_key: "", secret_key: nil}))
+      assert :ok = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
 
       assert_received {:request, :checked, req}
       assert req.headers["authorization"] =~ "Credential=STOREDACCESSKEY/"
       assert :ok = Support.verify_sigv4(req, "stored-secret-key")
     end
 
-    test "blank keys + ANOTHER endpoint: {:error, :secret_required}, nothing is resolved for a request and nothing is sent" do
+    test "ANOTHER endpoint: {:error, :target_credentials_required}, nothing is resolved for a request and nothing is sent" do
       allow_private!()
       a = recorder!(ip: Support.local_ip!(), tag: :checked)
 
@@ -558,15 +585,15 @@ defmodule Nebu.Media.StoragePinnedTargetTest do
           "NEBU_MEDIA_STORAGE_ENDPOINT" => "stored.pinned.test:9000",
           "NEBU_MEDIA_STORAGE_BUCKET" => "pinned-bucket",
           "NEBU_S3_REGION" => "us-east-1",
-          "NEBU_MEDIA_STORAGE_USE_SSL" => "false",
-          "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "STOREDACCESSKEY",
-          "NEBU_MEDIA_STORAGE_SECRET_KEY" => "stored-secret-key"
+          "NEBU_MEDIA_STORAGE_USE_SSL" => "false"
         }
       end)
 
+      Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
+
       put_resolver(resolver([a.ip]))
 
-      assert {:error, :secret_required} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}", %{access_key: nil, secret_key: nil}))
+      assert {:error, :target_credentials_required} = StorageConfig.test_connection(candidate("#{@host}:#{a.port}"))
       assert_received {:resolved, @host}, "the endpoint check did not run: the refute below would be vacuous"
       refute_received {:accepted, :checked}, "stored credentials were sent to another endpoint"
     end

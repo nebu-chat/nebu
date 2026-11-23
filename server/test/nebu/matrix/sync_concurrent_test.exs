@@ -47,7 +47,37 @@ defmodule Nebu.Web.SyncConcurrentTest do
 
   @router_opts Nebu.Web.Router.init([])
 
+  # Regression pin (bugfix `test-flake-hardening-sync`): this module MUST stay a SINGLE-scenario module.
+  #
+  # `Nebu.Web.Plugs.RateLimit` keeps ONE per-IP bucket for all tiers (every Plug.Test request comes from 127.0.0.1) and each tier
+  # writes back `min(its burst, refilled tokens) - cost`. The AC2 scenario fires ~100 /sync calls (50 baseline + 50 long-poll) = the whole sync
+  # burst, so it needs ~88 tokens when it starts. A predecessor module that charged a smaller-burst tier (login burst 10, ...)
+  # clamps the shared bucket to <= 9 tokens for up to ~10 s and the scenario then fails with 429 on /sync.
+  #
+  # This `setup_all` simulates exactly that predecessor through the public `RateLimit.take/3` (login-tier parameters): it empties the
+  # table first (deterministic start) and then leaves the bucket of "127.0.0.1" at 9 tokens. It runs once per module, so a second
+  # test here would see a different bucket state and make the proof order dependent. The scenario passes only if the module isolates
+  # the rate limiter itself (`Nebu.OAuth.TestSupport.isolate_rate_limits!/0` in `setup`).
+  #
+  # The pin proves that the clamp took effect: `take/3` returns `:ok` WITHOUT charging when the limiter is disabled
+  # (NEBU_RATE_LIMIT_DISABLED / `:rate_limit_disabled`), which would make the proof vacuous. So the result is matched and the row of
+  # "127.0.0.1" is read back (first touch of an empty bucket: burst 10 - cost 1 = 9.0); a disabled limiter fails `setup_all` loudly
+  # with a MatchError instead of passing silently.
+  setup_all do
+    Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets)
+    :ok = Nebu.Web.Plugs.RateLimit.take("127.0.0.1", 30, 10)
+    [{"127.0.0.1", tokens, _}] = :ets.lookup(:nebu_http_rate_limit_buckets, "127.0.0.1")
+    true = tokens == 9.0
+
+    on_exit(fn -> Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets) end)
+
+    :ok
+  end
+
   setup do
+    # FIRST call: empties the shared per-IP bucket the setup_all pin above clamped and restores the rate-limit env (and empties it again) on exit
+    Nebu.OAuth.TestSupport.isolate_rate_limits!()
+
     jwk = JOSE.JWK.generate_key({:rsa, 2048})
     {_, priv_map} = JOSE.JWK.to_map(jwk)
 

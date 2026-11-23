@@ -24,10 +24,12 @@ COPY --from=assets /app/priv/static/assets/app.css priv/static/assets/app.css
 ARG GIT_COMMIT=unknown
 ARG BUILD_TIME=unknown
 ARG RELEASE_VERSION=unknown
+# secrets-admin-ui e2e only: "true" compiles the two e2e demo secrets into the registry (config/config.exs). Never set for a production image.
+ARG NEBU_E2E_SECRETS_DECLARATIONS=false
 ENV GIT_COMMIT=${GIT_COMMIT}
 ENV BUILD_TIME=${BUILD_TIME}
 ENV RELEASE_VERSION=${RELEASE_VERSION}
-RUN MIX_ENV=prod mix release
+RUN NEBU_E2E_SECRETS_DECLARATIONS=${NEBU_E2E_SECRETS_DECLARATIONS} MIX_ENV=prod mix release
 
 # ── Shared libraries the release needs but the hardened base does not ship ───────────────────────
 # Collects every shared library the ERTS / NIF binaries link against, minus the ones the base provides

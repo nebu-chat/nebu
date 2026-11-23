@@ -221,6 +221,11 @@ defmodule Nebu.Matrix.Session.OAuthSessionStore do
       {:ok, _} =
         query!("DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2", [attrs.user_id, attrs.device_id])
 
+      # story oauth-modules-aad-binding: the IdP refresh token travels (callback -> consent row -> code row) bound to
+      # [user_id, device_id, client_id]; here, in the SAME transaction as the INSERT, it is opened under that pending AAD
+      # and re-sealed under the session AAD, so the session row never holds a pending-bound ciphertext.
+      session_rt_enc = reseal_idp_rt!(repo, attrs)
+
       {:ok, %{rows: [[expires_in]]}} =
         query!(
           """
@@ -235,7 +240,7 @@ defmodule Nebu.Matrix.Session.OAuthSessionStore do
           [
             MatrixSessionStore.hash_token(attrs.access_token),
             MatrixSessionStore.hash_token(attrs.refresh_token),
-            attrs.idp_rt_enc,
+            session_rt_enc,
             attrs.user_id,
             attrs.device_id,
             attrs.access_ttl_seconds,
@@ -253,6 +258,34 @@ defmodule Nebu.Matrix.Session.OAuthSessionStore do
     e -> {:error, {:exception, e.__struct__}}
   catch
     :exit, _ -> {:error, :exit}
+  end
+
+  # AAD domain of the IdP refresh token while it travels (consent row and code row). The writer is
+  # `Nebu.OAuth.Authorize` (same spelling, parts `[user_id, device_id, client_id]`); this is the one reader.
+  @pending_rt_domain "oauth.idp_refresh_token.pending"
+  # Column named in the one-line legacy-read log of a pre-story (no-AAD) blob.
+  @pending_rt_legacy_column "oauth_codes.idp_rt_enc"
+
+  # `nil` stays `nil`. A blob that opens neither under the pending AAD nor as a pre-story legacy blob (a copy from the
+  # row of another user, device or client) rolls the transaction back with `:decrypt_failed` (nothing was written).
+  defp reseal_idp_rt!(_repo, %{idp_rt_enc: enc}) when enc in [nil, ""], do: nil
+
+  defp reseal_idp_rt!(repo, %{idp_rt_enc: enc, user_id: user_id, device_id: device_id, client_id: client_id}) do
+    pending_aad = Nebu.Web.SecretBox.aad_for(@pending_rt_domain, [user_id, device_id, client_id])
+
+    plain =
+      case Nebu.Web.SecretBox.decrypt(enc, aad: pending_aad) do
+        {:ok, plain} ->
+          plain
+
+        {:error, :decrypt_failed} ->
+          case Nebu.Web.SecretBox.decrypt_legacy(enc, @pending_rt_legacy_column) do
+            {:ok, plain} -> plain
+            {:error, :decrypt_failed} -> repo.rollback(:decrypt_failed)
+          end
+      end
+
+    Nebu.Matrix.HttpPublic.encrypt_session_rt(plain, user_id, device_id)
   end
 
   # `rollback(:device_in_use)` unless the newest live row of the device is legacy / absent, or an OAuth row of

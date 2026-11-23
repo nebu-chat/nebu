@@ -1,0 +1,13 @@
+# Bug run: secrets-revoke-dialog-hierarchy
+
+UX advisory of the run secrets-revoke-button-contrast (ux-findings.md): the revoke confirmation dialog (`server/lib/nebu/admin/secrets_live.ex` ~lines 383-395) shows two SOLID red `btn-error` buttons side by side when the active version has a successor and the secret is optional ("Confirm revoke" and "Revoke and deactivate"); two equal-weight destructive fills hide the difference between the normal revoke and the heavier one (it also leaves the secret without any active version).
+
+Owner decision (2026-11-23): the "Revoke and deactivate" button becomes an OUTLINE variant with a contrast-safe colour; "Confirm revoke" stays solid `btn-error`; Cancel stays `btn-outline`.
+
+## Required
+- `#revoke-confirm-deactivate`: outline style whose text passes WCAG 1.4.3 (>= 4.5:1) on the dialog background (the dialog sits on base-200 `#1f2937`; the plain `btn-outline btn-error` is red #ef4444 on #1f2937 = 3.9:1 and FAILS: that is exactly the defect fixed one run earlier for the row button, do not reintroduce it). Border: >= 3:1 (WCAG 1.4.11). Hover, focus and active states must keep text/background >= 4.5:1 and a visible focus ring (2.4.7). Compute the ratios from the real theme colours (`server/assets/tailwind.config.js`) and state them in the reply; prefer an existing colour token / Tailwind class over a one-off hex; if a custom class is needed it goes where the project keeps component CSS.
+- Ids, data-role, phx-click/phx-value-*, labels and behaviour unchanged. The existing source-contract test in `server/test/nebu/admin/secrets_live_test.exs` (~line 800) asserts `btn-error` on the confirm button and on `#revoke-confirm-deactivate`: keep it consistent (the deactivate button may now carry `btn-outline`; update the assertion to what is now true, do not weaken it to nothing: assert the outline class AND the contrast-safe text class).
+- e2e (not protected, do it): in `e2e/features/admin/secrets-admin-ui.feature`, scenario "A compliance officer revokes the active version after an explicit confirmation", add `And the page has no detectable accessibility violations` directly after the step `Then a revoke confirmation dialog is shown with keyboard focus inside it` (the dialog is open there with BOTH buttons visible, `e2e.secretsui.demo_key` is optional and the active version has a predecessor). The step already exists (oauth-account-management.steps.ts), reuse it.
+
+## Verification (orchestrator, docker: rebuild the server image first, `docker compose build server`; compose up does not rebuild)
+The 10 scoped Playwright scenarios (`@secrets-admin-ui|@media-storage-secrets`) and secrets_live_test.

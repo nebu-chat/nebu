@@ -39,9 +39,7 @@ defmodule Nebu.Matrix.Session.TokenValidatorTest do
   end
 
   setup do
-    if :ets.whereis(:validator_test) != :undefined do
-      :ets.delete(:validator_test)
-    end
+    Nebu.Test.Ets.delete_if_present(:validator_test)
 
     :ets.new(:validator_test, [:named_table, :set, :public])
     Application.put_env(:session_manager, :validator_module, FakeValidator)
@@ -49,9 +47,7 @@ defmodule Nebu.Matrix.Session.TokenValidatorTest do
     on_exit(fn ->
       Application.delete_env(:session_manager, :validator_module)
 
-      if :ets.whereis(:validator_test) != :undefined do
-        :ets.delete(:validator_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:validator_test)
     end)
 
     :ok

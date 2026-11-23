@@ -1,0 +1,14 @@
+feat(secrets-module): compliance officers can sign in to the admin UI (compliance-admin-login)
+
+A configurable compliance group claim (compliance_group_claim + _path, migration 000067,
+role mapping page) gives an admin-UI session with role "compliance" and admin=false. A token
+with both the admin and the compliance claim is refused at login and refresh. Compliance
+sessions reach only the Secrets pages; the Secrets on_mount branch now requires session_exp,
+completed bootstrap and the refresh grace bound. The revoke dialog names the version that
+becomes active and offers "Revoke and deactivate" (refused for required secrets, so
+media.storage.* still falls back to the predecessor: residual, see follow-ups.md).
+Un-skips the two compliance Playwright scenarios; separate e2e server image in CI.
+
+Pipeline: ATDD, 2 fix cycles, Code MINOR, UX CLEAN, Kassandra CLEAN (3 LOW).
+Deferred MINOR/LOW findings and the e2e/CI "not run" items: docs/stories/secrets-module/follow-ups.md.
+Refs: REQ-2026-002

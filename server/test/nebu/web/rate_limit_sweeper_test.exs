@@ -28,7 +28,7 @@ defmodule Nebu.Web.RateLimitSweeperTest do
         :error -> Application.delete_env(:nebu_http, :rate_limit_clock_fn)
       end
 
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
     end)
 
     :ok

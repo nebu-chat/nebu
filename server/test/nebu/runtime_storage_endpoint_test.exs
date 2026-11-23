@@ -63,7 +63,7 @@ defmodule Nebu.RuntimeStorageEndpointTest do
     end
 
     test "a blank value aborts regardless of use_ssl and of configured credentials" do
-      for vars <- [%{"NEBU_MEDIA_STORAGE_USE_SSL" => "true"}, %{"NEBU_MEDIA_STORAGE_ACCESS_KEY" => "a", "NEBU_MEDIA_STORAGE_SECRET_KEY" => "b"}] do
+      for vars <- [%{"NEBU_MEDIA_STORAGE_USE_SSL" => "true"}, %{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "a", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "b"}] do
         assert_raise_naming_endpoint(fn -> read_runtime(:prod, Map.put(vars, "NEBU_MEDIA_STORAGE_ENDPOINT", "")) end)
       end
     end
@@ -73,8 +73,8 @@ defmodule Nebu.RuntimeStorageEndpointTest do
         try do
           read_runtime(:prod, %{
             "NEBU_MEDIA_STORAGE_ENDPOINT" => "",
-            "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "RUNTIMECANARYACCESS0005",
-            "NEBU_MEDIA_STORAGE_SECRET_KEY" => "runtime-canary-secret-0005"
+            "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "RUNTIMECANARYACCESS0005",
+            "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "runtime-canary-secret-0005"
           })
 
           nil

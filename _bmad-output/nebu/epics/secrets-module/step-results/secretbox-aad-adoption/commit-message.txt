@@ -1,0 +1,19 @@
+feat(secrets-module): bind SecretBox call sites to their storage location via AAD (secretbox-aad-adoption)
+
+SecretBox gets aad_for/2 (length-prefixed canonical AAD, empty domain/parts rejected). The matrix session
+refresh token (login, /refresh rotation, RefreshWorker.extend), the admin cookie refresh token and the OIDC
+client secret are written AAD-bound and read AAD-first with a per-location legacy fallback (lazy migration:
+rewritten bound on the next natural write; no bulk job). rewrap/2 needs legacy: true for a v1 blob under a
+non-empty target AAD.
+
+- Keyring: one normalisation function for env and _FILE (trim; comma/newline split for PREVIOUS in both
+  sources), boot-time validation with a 32-byte minimum, errors name only the rule and the variable.
+- ADR-033 section 7 + CHANGELOG: compromise-rotation runbook, rollout note (no rolling downgrade), OAuth
+  coupling. arc42 sections 05, 08, 11 updated.
+- Owner decisions: the four OAuth modules stay without AAD (follow-up story, allowlisted in the AC1 scan);
+  aad: "" stays accepted as "no AAD"; PREVIOUS_FILE keeps comma splitting.
+- Also: .gitlab-ci.yml NEBU_INTERNAL_SECRET lengthened for the new minimum; duplicate @doc warning in
+  secrets_access.ex fixed.
+
+Pipeline: ATDD (tea mode), 2 fix cycles, Code MAJOR (AC7) fixed, 1 MINOR deferred (moduledoc, in
+follow-ups.md), Kassandra CLEAN (2 LOW).

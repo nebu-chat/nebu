@@ -152,6 +152,9 @@ defmodule Nebu.Admin.AdminTokenRefreshTest do
   end
 
   # An admin token (carries the default instance_admin group claim) with the supplied exp.
+  # secretbox-aad-adoption (AC3): the cookie refresh token is bound to the admin subject.
+  defp cookie_aad(sub), do: SecretBox.aad_for("admin.session.oidc_refresh_token", [sub])
+
   defp admin_claims(exp) do
     %{
       "sub" => "kai",
@@ -247,7 +250,7 @@ defmodule Nebu.Admin.AdminTokenRefreshTest do
 
     # NEVER plaintext — it must be an encrypted blob that SecretBox round-trips.
     refute stored == plaintext_rt, "AC2: the refresh token MUST NOT be stored in plaintext"
-    assert {:ok, ^plaintext_rt} = SecretBox.decrypt(stored),
+    assert {:ok, ^plaintext_rt} = SecretBox.decrypt(stored, aad: cookie_aad("kai")),
            "AC2: the stored blob MUST decrypt back to the original refresh token via SecretBox"
   end
 
@@ -283,7 +286,7 @@ defmodule Nebu.Admin.AdminTokenRefreshTest do
 
     # The rotated refresh token replaced the old one (still encrypted, round-trips).
     rotated = get_session(out, "admin_oidc_rt")
-    assert {:ok, "rotated-refresh-token"} = SecretBox.decrypt(rotated),
+    assert {:ok, "rotated-refresh-token"} = SecretBox.decrypt(rotated, aad: cookie_aad("kai")),
            "AC3: a provider-rotated refresh token must replace the stored one (encrypted)"
   end
 
@@ -422,6 +425,12 @@ defmodule Nebu.Admin.AdminTokenRefreshTest do
   # live Keycloak: the "short ID-token lifetime" is simulated purely via the
   # `session_exp` fixture value (test seam per AC1 — no real IdP round-trip).
   describe "[AC1] idle LiveView session survives id_token.exp when a valid RT is stored" do
+    # The Dashboard mount and the on_mount re-check halt to /admin/bootstrap unless `bootstrap_completed?/0` is true:
+    # do not depend on a `server_config.bootstrap_completed` row an earlier test left in the shared DB.
+    setup do
+      Nebu.OAuth.TestSupport.install_bootstrap_completed!()
+    end
+
     test "an open Dashboard LiveView remains mounted past session_exp when a live RT is present" do
       now = System.system_time(:second)
 
@@ -507,6 +516,54 @@ defmodule Nebu.Admin.AdminTokenRefreshTest do
                "force-logged-out purely because no HTTP round-trip happened to run in between."
 
       _ = view
+    end
+
+    # Guards the seam of this describe's fix: the Dashboard mount and the on_mount re-check must not depend on a
+    # `server_config.bootstrap_completed` row an earlier test left in the shared DB (T.install_bootstrap_completed!/0).
+    @tag :integration
+    test "an open Dashboard LiveView stays mounted when no bootstrap_completed row is stored" do
+      alias Nebu.OAuth.TestSupport, as: T
+
+      T.without_bootstrap_row!()
+
+      now = System.system_time(:second)
+
+      session = %{
+        "current_user" => %{
+          "sub" => "kai",
+          "email" => "kai@example.com",
+          "admin" => true,
+          "session_exp" => now + 90,
+          "refresh_grace_exp" => now + 90 + 180
+        },
+        "admin_oidc_rt" => SecretBox.encrypt("a-valid-non-expired-refresh-token")
+      }
+
+      test_pid = self()
+
+      Application.put_env(:nebu_http, :admin_oidc_refresh_override, fn rt ->
+        send(test_pid, {:unexpected_refresh_on_socket, rt})
+        {:ok, %{"sub" => "kai", "exp" => now + 8 * 3600, "groups" => ["instance_admin"]}, nil}
+      end)
+
+      result =
+        live_isolated(Plug.Test.conn(:get, "/admin/dashboard"), Nebu.Admin.DashboardLive, session: session)
+
+      assert match?({:ok, _view, _html}, result),
+             "the Dashboard mount must not halt to /admin/bootstrap when no bootstrap_completed row is stored, " <>
+               "got: #{inspect(result)}"
+
+      expired_session = put_in(session, ["current_user", "session_exp"], now - 1)
+
+      assert {:cont, _socket} =
+               Nebu.Admin.Auth.on_mount(
+                 :require_admin,
+                 %{},
+                 expired_session,
+                 %Phoenix.LiveView.Socket{endpoint: Nebu.Admin.Endpoint}
+               )
+
+      refute_received {:unexpected_refresh_on_socket, _}
     end
   end
 

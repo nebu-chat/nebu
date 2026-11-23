@@ -1,0 +1,24 @@
+test-perf: 9 perf test files found
+== test-perf: test/nebu/matrix/history_visibility_security_cycle1_test.exs
+Result: 2 passed, 16 excluded
+== test-perf: test/nebu/matrix/member_slice_gate_test.exs
+  1) test throughput sanity: 500 readers (5 ms reads, retrying for 1 s) complete at least 60 % of the ideal number of reads of 3 slots (80 % when idle) (Nebu.Matrix.MemberSliceGateTest)
+Result: 0/1 passed, 13 excluded
+Failed: 1 test
+== test-perf: test/nebu/matrix/regression_sync_load_test.exs
+  1) test 200 concurrent /sync clients receive all 50 broadcast events with median latency <= 150ms (AC7) (Nebu.Web.RegressionSyncLoadTest)
+Result: 0/1 passed
+Failed: 1 test
+== test-perf: test/nebu/matrix/room/history_visibility_db_test.exs
+Result: 2 passed, 26 excluded
+== test-perf: test/nebu/matrix/room/membership_partition_db_test.exs
+Result: 1 passed, 32 excluded
+== test-perf: test/nebu/matrix/room/state_predecessors_db_test.exs
+Result: 1 passed, 29 excluded
+== test-perf: test/nebu/matrix/room/sync_rejoin_floor_bound_db_test.exs
+Result: 1 passed
+== test-perf: test/nebu/matrix/room/sync_rejoin_range_scan_bound_db_test.exs
+Result: 10 passed, 37 excluded
+== test-perf: test/nebu/matrix/sync_rejoin_range_scan_bound_http_test.exs
+Result: 3 passed, 11 excluded
+test-perf: FAILING FILES: test/nebu/matrix/member_slice_gate_test.exs test/nebu/matrix/regression_sync_load_test.exs

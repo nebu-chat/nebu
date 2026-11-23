@@ -1,0 +1,348 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3b9a074b..44096fc3 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -22,7 +22,7 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
+ ### Security
+ 
+ - **Keyed secret fingerprint** (story `secret-fingerprint-hmac`, epic `secrets-module`, ADR-033 §7): `Nebu.Secrets.fingerprint/1` is now a truncated HMAC-SHA256 under a key derived (HKDF, purpose `nebu.secrets.fingerprint.v1`) from the SecretBox keyring instead of an unsalted SHA-256, so a stored or displayed fingerprint (database, audit rows, admin Secrets page) no longer allows an offline guess of a low-entropy secret. The format (16 hex chars) is unchanged. The ENV-versus-database check compares under every keyring key, so a root-secret rotation (old secret in `NEBU_INTERNAL_SECRET_PREVIOUS`) raises no `secret_env_conflict`; a key removed from the keyring causes one `secret_env_conflict` per secret. No migration: the secrets module was not released before, and a development database with older fingerprints shows a one-time `secret_env_conflict` (or is reset).
+-- **Secrets follow-up hardening** (bug run `secrets-followups-hardening`, epic `secrets-module`, ADR-033 §7): (1) `SecretBox.derive_keys!/1` / `derive_current_key!/1` reject any purpose that starts with the SecretBox encryption-key info prefix (`ArgumentError`, no value in the message). (2) An ENV-only installation without `NEBU_INTERNAL_SECRET` works again: `Nebu.Secrets.fetch/1` and `status/1` serve ENV values and report a `nil` fingerprint (new non-raising `Nebu.Secrets.fingerprint_or_nil/1` for the ENV store; `fingerprint/1` stays strict); `put/3` stays fail-closed, and `fetch/1` / `reveal/2` still raise before reading the database store without a keyring. (3) `secret_env_conflict` is written once per `(secret, DB version, ENV fingerprint)` instead of on every boot (the `audit_log` is the memory; no migration), so a key removed from the keyring no longer produces a recurring false conflict; set a new version on the Secrets page to clear it. (4) Moduledoc fix: `NEBU_INTERNAL_SECRET_PREVIOUS_FILE` splits on comma or newline.
++- **Secrets follow-up hardening** (bug run `secrets-followups-hardening`, epic `secrets-module`, ADR-033 §7): (1) `SecretBox.derive_keys!/1` / `derive_current_key!/1` reject any purpose that starts with the SecretBox encryption-key info prefix (`ArgumentError`, no value in the message). (2) An ENV-only installation without `NEBU_INTERNAL_SECRET` works again: `Nebu.Secrets.fetch/1` and `status/1` serve ENV values and report a `nil` fingerprint (new non-raising `Nebu.Secrets.fingerprint_or_nil/1` for the ENV store; `fingerprint/1` stays strict); the media settings page shows such ENV credentials as set, not unreadable; `put/3` stays fail-closed, and `fetch/1` / `reveal/2` still raise before reading the database store without a keyring. (3) `secret_env_conflict` is written once per `(secret, DB version, ENV fingerprint)` instead of on every boot (the `audit_log` is the memory, looked up by one sequential scan per conflicting secret per boot; a failed lookup is logged by class and the row is written anyway; no migration), so a key removed from the keyring no longer produces a recurring false conflict; set a new version on the Secrets page to clear it. (4) Moduledoc fix: `NEBU_INTERNAL_SECRET_PREVIOUS_FILE` splits on comma or newline.
+ - **SecretBox AAD adoption** (story `secretbox-aad-adoption`, epic `secrets-module`, ADR-033 §7): the OIDC refresh token of a Matrix session, the admin session-cookie refresh token and the OIDC client secret (`server_config.oidc_client_secret`) are now cryptographically bound to their location with structured AAD (`SecretBox.aad_for/2`), so a ciphertext copied to another user's session, another device or another config row is rejected instead of being used. Old v1 / no-AAD blobs stay read-compatible for one release (per-location fallback; OAuth-flow sessions written by `matrix/oauth_session.ex` are not bound yet, so that fallback cannot be removed before the OAuth follow-up binds them) and are re-written with AAD on the next natural write (token refresh, worker extend, admin cookie refresh, bootstrap re-save); there is no bulk migration. `SecretBox.rewrap/2` needs `legacy: true` for a v1 blob under a target AAD. **Boot validation:** the server refuses to start with an unreadable `NEBU_INTERNAL_SECRET[_FILE]` / `NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]`, a current secret containing a comma or newline, or any secret shorter than 32 bytes (all secret sources are trimmed; the PREVIOUS list is split on comma and newline for both `NEBU_INTERNAL_SECRET_PREVIOUS` and `NEBU_INTERNAL_SECRET_PREVIOUS_FILE`). **Rollout (accepted risk):** no rolling downgrade - nodes of the previous version cannot read AAD-bound blobs written after this release (users and admins log in again, re-run the bootstrap wizard). ADR-033 §7 now also states that rotation does not cover a compromised key and gives the compromise procedure.
+ 
+ ### Changed
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 4abff181..72fec31c 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,8 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-17
++# [secrets-followups-hardening] 2026-11-17T15:18Z ci-gate → unit/touched dirs (fast gate, cycle 1): 4394/4395, 1 = known OidcPlugTest F-1 order flake; full integration deferred to 6b
++# [secrets-followups-hardening] 2026-11-17T15:15Z dev-story → done (cycle 1)
++# [secrets-followups-hardening] 2026-11-17T15:13Z code-review → 6 MINOR → cycle 1
+ # [secrets-followups-hardening] 2026-11-17T15:10Z ci-gate → full integration 14368/14371 (new=1 = test bug, fixed; touched files re-run 530/530); ux-gate skipped (no admin lib change)
+ # [secrets-followups-hardening] 2026-11-17T14:49Z dev-story → done (cycle 0)
+ # [secrets-followups-hardening] 2026-11-17T14:46Z test-review → MINOR (0 MAJOR, 7 MINOR)
+@@ -117,6 +120,6 @@ completed:
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-17T15:10Z"
++last_updated: "2026-11-17T15:18Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/code-review-previous.md b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/code-review-previous.md
+new file mode 100644
+index 00000000..be057b59
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/code-review-previous.md
+@@ -0,0 +1,16 @@
++# code-review — cycle 0
++INFO | prescan | review-prescan.md has no MAJOR/MINOR/HINT lines (header only) | none
++MINOR | server/lib/nebu/media/storage_config.ex:353 | item 3 incomplete for a status consumer: credentials_status/0 maps `%{source: :env, fingerprint: nil}` to `:unreadable` (nil fp used to mean env_unreadable). On an ENV-only install without NEBU_INTERNAL_SECRET the media settings page reports both storage credentials "unreadable" although Secrets.fetch/1 and request_target/0 now succeed; status/1 can no longer tell "ENV unreadable" from "no keyring" | give status/1 a distinguishing field (e.g. readable?/state) or derive :unreadable from the resolution error, not from a nil fingerprint; add a StorageConfig.credentials_status test for ENV creds without keyring
++MINOR | server/lib/nebu/secrets/boot.ex:87-97 | dedup lookup has no supporting index (audit_log has none on action/target_id/metadata): one full seq scan of audit_log per conflicting secret per boot; on a large audit_log the query can hit the Repo timeout, which counts as "not audited" and silently restores the every-boot row (fix ineffective exactly on big installations, and the failure is not logged) | log the lookup failure class (no values); document the scan cost in ADR-033 §7 / boot moduledoc, or bound the scan (e.g. event_time >= the active version's created_at)
++MINOR | server/test/nebu/secrets/env_only_without_root_secret_test.exs:178-197 | test-review MINOR still open: put/3 fail-closed test accepts any `{:returned, {:error, _}}`; the rule is pinned only in the raise branch although put/3 always raises (ensure_root_secret! before ensure_writable) | assert the raise and its NEBU_INTERNAL_SECRET message unconditionally
++MINOR | server/test/nebu/secrets/env_only_without_root_secret_test.exs:123-137 | test-review MINOR still open: `refute log =~ @root` is vacuous (no keyring configured in this describe) and the title promises a fingerprint/key-material check that does not exist | drop the @root refute or retitle
++MINOR | server/test/nebu/secrets/ | test-review MINOR still open: no test for Boot with an ENV value and no keyring (incl. a DB version present): audit_conflicts/0 rescues everything, so a raise from fingerprint_matches?/2 would be swallowed and only logged; the new `when is_binary(env_fingerprint)` guard is unpinned | capture_log test: no keyring + ENV + DB row -> :ok, no secret_env_conflict row, no "conflict audit failed" log
++MINOR | server/test/nebu/web/secret_box_purpose_separation_test.exs:37-44,110-124 | test-review MINOR still open: encryption_key/1 copies SecretBox internals and is never validated against the real key (all uses are negatives); test "precondition of the test" proves no precondition, it repeats the rejection | add one positive check (decrypt a SecretBox v2 blob with encryption_key(@root)) and retitle/delete the precondition test
++INFO | server/lib/nebu/secrets.ex:453-456 | focus (1) verified: strict walk raises via ensure_root_secret! before Cache.snapshot(Db), so neither a cached nor a fresh Db snapshot is consulted without a keyring for fetch/reveal; [Db, Env] and Env-miss chains still raise; status/list (non-strict) read only Db metadata as before | none
++INFO | server/lib/nebu/secrets.ex:243-258 | reveal/2 of an ENV value without a keyring now succeeds and writes a secret_revealed audit row with `fingerprint: nil` (previously raised); consistent with the brief but not stated in ADR-033 §7 / reveal @doc | mention nil fingerprint in reveal audit metadata in ADR-033 §7
++INFO | server/lib/nebu/secrets/boot.ex:87-97 | focus (2) verified: fully parameterised ($1-$3), runs only after a detected conflict (no-conflict path unchanged), nebu_app has SELECT + permissive RLS select policy on audit_log, metadata is JSONB so ->>'db_version' matches the integer written by audit/5; failure -> row written (documented); first real conflict written exactly once (boot_conflict_once_test:77) | none
++INFO | server/lib/nebu/secrets/boot.ex:58 | dedup key uses the ENV fingerprint under the CURRENT key: after a root-secret rotation the same lingering conflict gets a new env_fingerprint and is audited once more per rotation; ADR text "audited on the first boot only" slightly overclaims; concurrent boots of two nodes can both write (check-then-insert, no lock) | one sentence in ADR-033 §7 (once per rotation / per node race)
++INFO | server/lib/nebu/web/secret_box.ex:402-430 | focus (3) verified: both public derive helpers call ensure_purpose_allowed!/1 using @info_prefix; v2_key/hkdf are private; v1 key is SHA-256(secret), not HKDF, so no other reachable info domain; message carries no purpose/key | none
++INFO | server/test/nebu/media/storage_secrets_fail_closed_test.exs:173-181 | focus (4) verified: Db-only chain + empty env + no keyring still drives Secrets.fetch/1 into the raise and asserts :storage_credentials_unreadable for request_target and all ops; the old ENV-creds-without-keyring case is intentionally no longer unreadable (see storage_config.ex:353 MINOR for the settings-page side) | none
++INFO | server/lib/nebu/web/secret_box.ex:63-65 | moduledoc fix correct but the reflowed line is ~150 chars (joined sentence) | rewrap
++INFO | docs/architecture/adr/ADR-033-secrets-module.md:338-362 | focus (5): ADR §7, CHANGELOG and follow-ups.md (SEC #2, LOW 1-3 marked FIXED) match the code; ADR omits the media-settings "unreadable" side effect (see MINOR) | none
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/integration-stale b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/integration-stale
+new file mode 100644
+index 00000000..e69de29b
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/reviewed-tree.txt
+new file mode 100644
+index 00000000..56564aef
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/reviewed-tree.txt
+@@ -0,0 +1 @@
++2897c3c214dfb4bd35e618be84aff00e2e4879c1
+diff --git a/docs/architecture/adr/ADR-033-secrets-module.md b/docs/architecture/adr/ADR-033-secrets-module.md
+index ef23b35c..41b13ca9 100644
+--- a/docs/architecture/adr/ADR-033-secrets-module.md
++++ b/docs/architecture/adr/ADR-033-secrets-module.md
+@@ -349,7 +349,11 @@ the Secrets page shows a dash): the ENV store uses the non-raising `Nebu.Secrets
+ while `fingerprint/1` itself stays strict (raises without a keyring). Everything that needs a
+ keyring stays fail-closed: `put/3` raises before any database I/O, and `fetch/1` / `reveal/2` raise
+ before the database store is read (a DB value cannot be decrypted without a key). Without a keyring
+-there is no readable DB version, so `Secrets.Boot` has nothing to compare.
++there is no readable DB version, so `Secrets.Boot` has nothing to compare. `reveal/2` of an ENV value
++without a keyring succeeds and its `secret_revealed` audit row carries `fingerprint: nil`. The media
++settings page (`StorageConfig.credentials_status/0`) reports such an ENV credential as `:set`: a nil
++fingerprint alone no longer means "unreadable", `Secrets.fetch/1` decides; only a credential that
++cannot be read (unreadable `_FILE`, store failure) is `:unreadable`.
+ 
+ **Conflict audit is written once.** `Secrets.Boot.audit_conflicts/0` writes the
+ `secret_env_conflict` row once per `(secret name, DB version, ENV fingerprint)`: before writing it
+@@ -358,8 +362,13 @@ no migration, no in-memory state, queried only when a conflict was actually dete
+ no-conflict boot costs nothing extra). A new DB version or a different ENV value is a new
+ conflict and is audited once more; so is a conflict whose earlier rows were removed by the audit
+ retention purge. After a key was removed from the keyring the stored fingerprint of the active DB
+-version matches no key; that conflict is now audited on the first boot only, and stays visible on the
+-Secrets page / in the audit log. Remedy: set a new version through the Secrets page (it is fingerprinted
++version matches no key; that conflict is now audited once (per root-secret rotation: the ENV fingerprint
++is computed under the current key, so a rotation while the conflict lingers audits it once more; two
++nodes booting at the same moment can both write it, the check-then-insert is not locked), and stays
++visible on the Secrets page / in the audit log. Cost: `audit_log` has no index on `action` / `target_id` /
++`metadata`, so the lookup is one sequential scan per conflicting secret per boot; if it fails (for example
++a Repo timeout on a very large audit log) the failure class is logged and the row is written anyway
++(audit completeness wins over noise). Remedy: set a new version through the Secrets page (it is fingerprinted
+ under the current key) or remove the ENV variable.
+ 
+ Because the key is derived from the keyring, fingerprints are comparable only under the same
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 8994f8f9..8da437ca 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -116,5 +116,5 @@ Report: `_bmad-output/implementation-artifacts/epic-secrets-module-security-revi
+ Report: `docs/stories/secrets-module/security-reports/secret-fingerprint-hmac-security-review-2026-11-16.md` (CLEAN, 3 LOW, all accepted).
+ 
+ - LOW 1 - **FIXED 2026-11-17** (`secrets-followups-hardening`: purposes starting with the SecretBox info prefix raise `ArgumentError`, ADR-033 §7): `SecretBox.derive_keys!/1` and `derive_current_key!/1` accept any non-empty purpose, including `"nebu.secretbox.v2:" <> kid`, which would return the SecretBox encryption key. The docstring forbids it, nothing enforces it (the only caller passes a fixed constant). Fix idea: reject purposes that start with the SecretBox info prefix (ArgumentError without value).
+-- LOW 2 - **FIXED 2026-11-17** (`secrets-followups-hardening`: ENV store uses the non-raising `fingerprint_or_nil/1`, `fetch/1` / `status/1` work without a keyring with a nil fingerprint; `put/3` and DB reads stay fail-closed): `fingerprint/1` raises when no root secret is set, and `Store.Env.resolve/2` computes the fingerprint eagerly: an ENV-only installation without `NEBU_INTERNAL_SECRET` (which `validate_keyring!/0` allows) now gets a RuntimeError from `fetch/1` / `status/1`. Fail-closed with a static message; decide whether such an installation must be refused at boot or the fingerprint made lazy.
+-- LOW 3 - **FIXED 2026-11-17** (`secrets-followups-hardening`: decision (a), the conflict row is written once per `(secret, db version, env fingerprint)`, the `audit_log` is the memory, no migration; remedy for an old conflict: set a new version): after a key was removed from the keyring, `Secrets.Boot` writes one `secret_env_conflict` per affected secret on EVERY boot (the stored fingerprint is immutable and never re-keyed) while that DB version stays active. Recurring false conflicts teach operators to ignore the audit action. Document "every boot until a new version is set" and consider a re-keying path (new version) or suppressing the conflict for fingerprints that match no keyring key.
++- LOW 2 - **FIXED 2026-11-17** (`secrets-followups-hardening`: ENV store uses the non-raising `fingerprint_or_nil/1`, `fetch/1` / `status/1` work without a keyring with a nil fingerprint; `put/3` and DB reads stay fail-closed; the media settings page shows such ENV credentials as set, decided by `Secrets.fetch/1`): `fingerprint/1` raises when no root secret is set, and `Store.Env.resolve/2` computes the fingerprint eagerly: an ENV-only installation without `NEBU_INTERNAL_SECRET` (which `validate_keyring!/0` allows) now gets a RuntimeError from `fetch/1` / `status/1`. Fail-closed with a static message; decide whether such an installation must be refused at boot or the fingerprint made lazy.
++- LOW 3 - **FIXED 2026-11-17** (`secrets-followups-hardening`: decision (a), the conflict row is written once per `(secret, db version, env fingerprint)`, the `audit_log` is the memory, no migration; the dedup lookup is one sequential scan of `audit_log` per conflicting secret per boot, a failing lookup is logged by class and the row is written; audited once more per root-secret rotation, two nodes booting together can both write; remedy for an old conflict: set a new version): after a key was removed from the keyring, `Secrets.Boot` writes one `secret_env_conflict` per affected secret on EVERY boot (the stored fingerprint is immutable and never re-keyed) while that DB version stays active. Recurring false conflicts teach operators to ignore the audit action. Document "every boot until a new version is set" and consider a re-keying path (new version) or suppressing the conflict for fingerprints that match no keyring key.
+diff --git a/server/lib/nebu/media/storage_config.ex b/server/lib/nebu/media/storage_config.ex
+index 53ba0644..6b4f9440 100644
+--- a/server/lib/nebu/media/storage_config.ex
++++ b/server/lib/nebu/media/storage_config.ex
+@@ -320,7 +320,8 @@ defmodule Nebu.Media.StorageConfig do
+ 
+     * `source` — `:env | :db | :unset` (what `Nebu.Secrets.status/1` reports);
+     * `version` — the active database version, `nil` for ENV / unset;
+-    * `state` — `:set | :unset | :unreadable` (an ENV `_FILE` that cannot be read is `:unreadable`);
++    * `state` — `:set | :unset | :unreadable` (an ENV `_FILE` that cannot be read is `:unreadable`; an ENV value on an
++      installation without a root secret is `:set`: it needs no keyring and `Nebu.Secrets.fetch/1` resolves it);
+     * `bound` — whether the credential applies to the CURRENT target (AC9): `true | false`, `nil` when it is not set;
+     * `reason` — why it does not: `:target_changed` (a database version older than the last target change: set the
+       credentials again for the new target) or `:other_target` (an environment credential, but the stored target is
+@@ -350,7 +351,9 @@ defmodule Nebu.Media.StorageConfig do
+     state =
+       case status do
+         %{source: :unset} -> :unset
+-        %{source: :env, fingerprint: nil} -> :unreadable
++        # An ENV credential without a fingerprint is either unreadable (a `_FILE` that cannot be read) or readable
++        # on an installation without a keyring (no fingerprint can be computed): only `Secrets.fetch/1` tells them apart.
++        %{source: :env, fingerprint: nil} -> if match?({:ok, _}, Secrets.fetch(name)), do: :set, else: :unreadable
+         _ -> :set
+       end
+ 
+diff --git a/server/lib/nebu/secrets/boot.ex b/server/lib/nebu/secrets/boot.ex
+index 8e8cb1c8..e885f3e2 100644
+--- a/server/lib/nebu/secrets/boot.ex
++++ b/server/lib/nebu/secrets/boot.ex
+@@ -22,7 +22,10 @@ defmodule Nebu.Secrets.Boot do
+       `secret_env_conflict` row with the same triple (the `audit_log` is the memory; no schema
+       change) suppresses a repeat on later boots. A new DB version or a different ENV value is a
+       new conflict. Without a keyring the ENV fingerprint is absent (`nil`), so nothing is compared.
+-      (Rows removed by the audit retention purge may be written once more.)
++      (Rows removed by the audit retention purge may be written once more; after a root-secret rotation the
++      ENV fingerprint changes, so a lingering conflict is audited once more per rotation; two nodes booting at
++      the same moment can both write, the check is not locked. The lookup is one sequential scan of `audit_log`
++      per conflicting secret per boot; a failing lookup is logged by class and the row is written.)
+   """
+ 
+   require Logger
+@@ -80,9 +83,11 @@ defmodule Nebu.Secrets.Boot do
+   # Conflict dedup (once per `(secret name, db version, env fingerprint)`): the `audit_log` rows
+   # written by this very task are the durable memory, so the check survives restarts and needs no
+   # schema change. It runs ONLY after a conflict was detected (the no-conflict boot path pays nothing).
+-  # A lookup that fails counts as "not audited yet": the row is written (audit completeness wins
+-  # over noise). The ENV value, DB value and keys never reach the query: fingerprints and the
+-  # version number only.
++  # Cost: `audit_log` has no index on action / target_id / metadata, so the lookup is one sequential
++  # scan of `audit_log` per conflicting secret per boot (ADR-033 §7); on a very large audit log it can
++  # hit the Repo timeout. A lookup that fails counts as "not audited yet": the row is written (audit
++  # completeness wins over noise) and the failure CLASS is logged (never a value). The ENV value, DB
++  # value and keys never reach the query: fingerprints and the version number only.
+   defp already_audited?(name, db_version, env_fingerprint) do
+     sql = """
+     SELECT 1 FROM audit_log
+@@ -91,12 +96,26 @@ defmodule Nebu.Secrets.Boot do
+     LIMIT 1
+     """
+ 
+-    match?(
+-      {:ok, %{rows: [_ | _]}},
+-      Ecto.Adapters.SQL.query(Nebu.Repo, sql, [name, Integer.to_string(db_version), env_fingerprint])
+-    )
++    case Ecto.Adapters.SQL.query(Nebu.Repo, sql, [name, Integer.to_string(db_version), env_fingerprint]) do
++      {:ok, %{rows: [_ | _]}} ->
++        true
++
++      {:ok, _no_rows} ->
++        false
++
++      {:error, error} ->
++        Logger.warning(
++          "Nebu.Secrets.Boot: conflict dedup lookup failed, writing the conflict row anyway error=#{inspect(error_class(error))}"
++        )
++
++        false
++    end
+   end
+ 
++  defp error_class(%{__struct__: struct}), do: struct
++  defp error_class(other) when is_atom(other), do: other
++  defp error_class(_other), do: :unknown
++
+   # The task starts right after Nebu.Repo, whose pool may still be connecting: retry quietly
+   # for a few seconds (only while a Repo process exists at all - without one there is nothing
+   # to wait for). A permanent failure is logged once, without any detail.
+diff --git a/server/lib/nebu/web/secret_box.ex b/server/lib/nebu/web/secret_box.ex
+index 451acd5f..dd1cc872 100644
+--- a/server/lib/nebu/web/secret_box.ex
++++ b/server/lib/nebu/web/secret_box.ex
+@@ -62,9 +62,10 @@ defmodule Nebu.Web.SecretBox do
+   ONE normaliser: leading/trailing whitespace and newlines are trimmed. PREVIOUS list
+   separators: `,` or newline, for `NEBU_INTERNAL_SECRET_PREVIOUS` (env) and for
+   `NEBU_INTERNAL_SECRET_PREVIOUS_FILE` alike (the boot validation refuses commas and
+-  newlines in the CURRENT secret). Entries are trimmed, empty entries are ignored. `validate_keyring!/0` (called at boot) refuses
+-  an unreadable `_FILE`, a current secret containing a comma or newline and any secret
+-  shorter than 32 bytes, naming only the variable and the rule.
++  newlines in the CURRENT secret). Entries are trimmed, empty entries are ignored.
++  `validate_keyring!/0` (called at boot) refuses an unreadable `_FILE`, a current secret
++  containing a comma or newline and any secret shorter than 32 bytes, naming only the
++  variable and the rule.
+ 
+   This module never logs and never puts secret material into errors.
+   """
+diff --git a/server/test/nebu/media/storage_secrets_fail_closed_test.exs b/server/test/nebu/media/storage_secrets_fail_closed_test.exs
+index 32ba9d6e..fb61d75a 100644
+--- a/server/test/nebu/media/storage_secrets_fail_closed_test.exs
++++ b/server/test/nebu/media/storage_secrets_fail_closed_test.exs
+@@ -181,6 +181,16 @@ defmodule Nebu.Media.StorageSecretsFailClosedTest do
+       assert_nothing_sent()
+     end
+ 
++    @tag ac: "ac7-unreadable-fails-closed"
++    test "credentials_status/0: ENV credentials without a root secret are :set, an unreadable _FILE stays :unreadable" do
++      SS.env_secrets!(%{akid: @akid, secret_file: @path_canary})
++      S.set_files!(%{@path_canary => {:error, :eacces}})
++      S.no_root_secret!()
++
++      assert [%{state: :set, source: :env}, %{state: :unreadable, source: :env}] = StorageConfig.credentials_status()
++      refute inspect(StorageConfig.credentials_status()) =~ @akid
++    end
++
+     @tag ac: "ac7-unreadable-fails-closed"
+     test "StorageConfig.get/0 and get_for_connection/0 answer a map without raising while the credentials are unusable" do
+       S.set_files!(%{@path_canary => {:error, :eacces}})
+diff --git a/server/test/nebu/secrets/boot_conflict_once_test.exs b/server/test/nebu/secrets/boot_conflict_once_test.exs
+index d0b40ac4..aacc00ef 100644
+--- a/server/test/nebu/secrets/boot_conflict_once_test.exs
++++ b/server/test/nebu/secrets/boot_conflict_once_test.exs
+@@ -22,6 +22,7 @@ defmodule Nebu.Secrets.BootConflictOnceTest do
+ 
+   @moduletag :integration
+ 
++  import ExUnit.CaptureLog
+   import Nebu.Secrets.TestSupport
+ 
+   alias Nebu.Secrets
+@@ -188,5 +189,26 @@ defmodule Nebu.Secrets.BootConflictOnceTest do
+       refute contains?(audit_db_rows("secret_env_conflict", @name), db_value)
+       refute contains?(audit_db_rows("secret_env_conflict", @name), env_value)
+     end
++
++    @tag ac: "bug-secrets-followups-hardening-3"
++    test "no keyring at all: an ENV value next to a DB version compares nothing, writes no row and logs no failure" do
++      put!("once-nokey-db-" <> unique_value("db"))
++      env_value = "once-nokey-env-" <> unique_value("env")
++
++      # the keyring disappears after the DB version was written: the ENV fingerprint is absent (nil)
++      no_root_secret!()
++
++      log =
++        capture_log(fn ->
++          config!([])
++          set_env!(%{@env_var => env_value})
++          {result, rows} = new_rows("secret_env_conflict", @name, fn -> Boot.audit_conflicts() end)
++          send(self(), {:outcome, result, rows})
++        end)
++
++      assert_received {:outcome, :ok, []}
++      refute log =~ "conflict audit failed"
++      refute log =~ env_value
++    end
+   end
+ end
+diff --git a/server/test/nebu/secrets/env_only_without_root_secret_test.exs b/server/test/nebu/secrets/env_only_without_root_secret_test.exs
+index 69e0f79f..9b02c71d 100644
+--- a/server/test/nebu/secrets/env_only_without_root_secret_test.exs
++++ b/server/test/nebu/secrets/env_only_without_root_secret_test.exs
+@@ -120,7 +120,7 @@ defmodule Nebu.Secrets.EnvOnlyWithoutRootSecretTest do
+     end
+ 
+     @tag ac: "bug-secrets-followups-hardening-3"
+-    test "neither the result, the status nor the log carries the value or a fingerprint-like key material" do
++    test "neither the result, the status nor the log carries the value" do
+       value = "env-only-leak-check-" <> unique_value("leak")
+       set_env!(%{@env_var => value})
+ 
+@@ -133,7 +133,6 @@ defmodule Nebu.Secrets.EnvOnlyWithoutRootSecretTest do
+ 
+       refute contains?(results, value), "the value leaked into a redacted result / status"
+       refute log =~ value
+-      refute log =~ @root
+     end
+ 
+     @tag ac: "bug-secrets-followups-hardening-3"
+@@ -187,10 +186,9 @@ defmodule Nebu.Secrets.EnvOnlyWithoutRootSecretTest do
+           refute match?({:returned, {:ok, _}}, outcome), "a write without a root secret must never succeed"
+           refute contains?(outcome, value), "the value leaked into the error term"
+ 
+-          case outcome do
+-            {:raised, message} -> assert message =~ "NEBU_INTERNAL_SECRET"
+-            {:returned, {:error, reason}} -> assert reason != nil
+-          end
++          # put/3 checks the root secret before anything else: it always raises, naming the variable
++          assert {:raised, message} = outcome
++          assert message =~ "NEBU_INTERNAL_SECRET"
+         end)
+ 
+       refute log =~ value
+diff --git a/server/test/nebu/web/secret_box_purpose_separation_test.exs b/server/test/nebu/web/secret_box_purpose_separation_test.exs
+index 5d122883..9348c091 100644
+--- a/server/test/nebu/web/secret_box_purpose_separation_test.exs
++++ b/server/test/nebu/web/secret_box_purpose_separation_test.exs
+@@ -107,20 +107,17 @@ defmodule Nebu.Web.SecretBoxPurposeSeparationTest do
+     end
+ 
+     @tag ac: "bug-secrets-followups-hardening-2"
+-    test "without the guard this purpose would return the encryption key (precondition of the test)" do
+-      # The defect: the encryption key equals HKDF(root, @info_prefix <> kid). A derivation under a
+-      # DIFFERENT (allowed) purpose must never be that key, and the guarded call must not return it.
+-      allowed = SecretBox.derive_current_key!(@fingerprint_purpose)
+-      refute allowed == encryption_key(@root)
+-
+-      returned =
+-        try do
+-          SecretBox.derive_current_key!(@info_prefix <> kid(@root))
+-        rescue
+-          ArgumentError -> :rejected
+-        end
+-
+-      assert returned == :rejected
++    test "encryption_key/1 of this test is the real SecretBox v2 key (the negatives above are not vacuous)" do
++      blob = SecretBox.encrypt("purpose-separation-plaintext", aad: "aad")
++      assert "v2." <> <<_kid::binary-size(8), ".", hex::binary>> = blob
++      <<nonce::binary-size(12), sealed::binary>> = Base.decode16!(hex, case: :lower)
++
++      assert {:ok, "purpose-separation-plaintext"} =
++               Nebu.Media.Crypto.decrypt(sealed, encryption_key(@root), nonce, "aad")
++
++      # an allowed purpose yields a different key, and the guarded call returns no key at all
++      refute SecretBox.derive_current_key!(@fingerprint_purpose) == encryption_key(@root)
++      assert_raise ArgumentError, fn -> SecretBox.derive_current_key!(@info_prefix <> kid(@root)) end
+     end
+ 
+     @tag ac: "bug-secrets-followups-hardening-2"

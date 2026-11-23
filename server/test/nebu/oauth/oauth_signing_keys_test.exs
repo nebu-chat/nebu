@@ -134,10 +134,11 @@ defmodule Nebu.OAuth.OAuthSigningKeysTest do
       {kid, _jwk} = ensure!()
       [row] = T.signing_key_rows()
       enc = row["private_jwk_enc"]
-      assert is_binary(enc) and enc =~ ~r/\A[0-9a-f]+\z/, "private_jwk_enc must be the hex SecretBox blob"
+      assert is_binary(enc) and enc =~ ~r/\Av2\.[0-9a-f]{8}\.[0-9a-f]+\z/,
+             "private_jwk_enc must be a v2 SecretBox blob"
 
       plain =
-        case Nebu.Web.SecretBox.decrypt(enc) do
+        case Nebu.Web.SecretBox.decrypt(enc, aad: T.signing_key_aad(kid)) do
           {:ok, p} -> p
           _ -> flunk("private_jwk_enc does not decrypt with the SecretBox key")
         end
@@ -387,7 +388,7 @@ defmodule Nebu.OAuth.OAuthSigningKeysTest do
         end)
 
       [row] = T.signing_key_rows()
-      {:ok, plain} = Nebu.Web.SecretBox.decrypt(row["private_jwk_enc"])
+      {:ok, plain} = Nebu.Web.SecretBox.decrypt(row["private_jwk_enc"], aad: T.signing_key_aad(row["kid"]))
       d = Jason.decode!(plain)["d"]
       refute String.contains?(log, d), "the private member d leaked into the log"
       refute String.contains?(log, row["private_jwk_enc"]), "the SecretBox ciphertext leaked into the log"

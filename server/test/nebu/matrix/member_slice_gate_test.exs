@@ -165,34 +165,64 @@ defmodule Nebu.Matrix.MemberSliceGateTest do
     assert Enum.count(results, &(&1 == :overflow)) == 7
   end
 
-  test "simultaneous readers that wait are served in FIFO order within the deadline, never more than the limit at a time" do
+  # the readers waiting in the gate's FIFO queue right now (the gate is the only truth about the arrival order at the gate)
+  defp queued, do: :queue.len(:sys.get_state(Gate).queue)
+
+  # waits (bounded, on the CONDITION, not for a duration) until exactly `n` readers are queued in the gate
+  defp await_queued!(n, tries \\ 1_000) do
+    cond do
+      queued() == n -> :ok
+      tries == 0 -> flunk("the gate never held #{n} queued readers (holds #{queued()})")
+      true ->
+        Process.sleep(2)
+        await_queued!(n, tries - 1)
+    end
+  end
+
+  # FIFO is a property of the GRANT order. With the limit 1 the next waiter is granted only after the previous reader released its slot, so
+  # the order of the `{:order, i}` messages (sent from inside the reader, before it releases) IS the grant order. Two simultaneous grants
+  # (limit 2) would race on which of the two readers sends first and measure the scheduler, not the gate. The arrival order is fixed by
+  # waiting until the gate queue holds i readers, not by sleeping between spawns.
+  test "waiting readers are granted in FIFO (arrival) order within the deadline" do
+    Application.put_env(:nebu, @key, 1)
+    [holder] = hold!(1)
+    parent = self()
+
+    for i <- 1..4 do
+      reader(i, 5_000, fn ->
+        send(parent, {:order, i})
+        :ran
+      end)
+
+      await_queued!(i)
+    end
+
+    send(holder, :release)
+
+    for i <- 1..4, do: assert_receive({:result, ^i, {:ok, :ran}, _}, 5_000)
+    order = for _ <- 1..4, do: (receive do {:order, i} -> i end)
+    assert order == Enum.to_list(1..4), "FIFO: #{inspect(order)}"
+  end
+
+  test "simultaneous readers that wait are never more than the limit at a time and are all served within the deadline" do
     Application.put_env(:nebu, @key, 2)
     holders = hold!(2)
     current = :atomics.new(2, [])
-    parent = self()
 
-    fun = fn i ->
-      fn ->
-        now = :atomics.add_get(current, 1, 1)
-        :atomics.put(current, 2, max(now, :atomics.get(current, 2)))
-        send(parent, {:order, i})
-        Process.sleep(20)
-        :atomics.sub(current, 1, 1)
-        :ran
-      end
+    fun = fn ->
+      now = :atomics.add_get(current, 1, 1)
+      :atomics.put(current, 2, max(now, :atomics.get(current, 2)))
+      Process.sleep(20)
+      :atomics.sub(current, 1, 1)
+      :ran
     end
 
-    for i <- 1..6 do
-      reader(i, 5_000, fun.(i))
-      # the queue order is the arrival order at the gate
-      Process.sleep(5)
-    end
+    for i <- 1..6, do: reader(i, 5_000, fun)
+    await_queued!(6)
 
     for pid <- holders, do: send(pid, :release)
 
     for i <- 1..6, do: assert_receive({:result, ^i, {:ok, :ran}, _}, 5_000)
-    order = for _ <- 1..6, do: (receive do {:order, i} -> i end)
-    assert order == Enum.to_list(1..6), "FIFO: #{inspect(order)}"
     assert :atomics.get(current, 2) <= 2, "never more than the limit at a time"
   end
 

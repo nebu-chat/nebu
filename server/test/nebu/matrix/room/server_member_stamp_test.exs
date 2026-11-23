@@ -110,7 +110,7 @@ defmodule Nebu.Matrix.Room.ServerMemberStampTest do
   # ─── setup ───────────────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
 
     # snapshot / restore (config/runtime.exs may set the key): never a bare delete
@@ -128,7 +128,7 @@ defmodule Nebu.Matrix.Room.ServerMemberStampTest do
         :error -> Application.delete_env(:room_manager, :db_module)
       end
 
-      if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+      Nebu.Test.Ets.delete_if_present(@table)
     end)
 
     :ok

@@ -112,7 +112,7 @@ defmodule Nebu.Matrix.EventDispatcher.AutoJoinOptOutTest do
   end
 
   setup do
-    if :ets.info(:opt_out_test) != :undefined, do: :ets.delete(:opt_out_test)
+    Nebu.Test.Ets.delete_if_present(:opt_out_test)
     :ets.new(:opt_out_test, [:named_table, :public, :set])
     # @auto_join_room is an auto-join room; @normal_room is not.
     :ets.insert(:opt_out_test, {{:auto_join, @auto_join_room}, true})
@@ -142,7 +142,7 @@ defmodule Nebu.Matrix.EventDispatcher.AutoJoinOptOutTest do
             :ok
         end
       end
-      if :ets.info(:opt_out_test) != :undefined, do: :ets.delete(:opt_out_test)
+      Nebu.Test.Ets.delete_if_present(:opt_out_test)
     end)
 
     :ok

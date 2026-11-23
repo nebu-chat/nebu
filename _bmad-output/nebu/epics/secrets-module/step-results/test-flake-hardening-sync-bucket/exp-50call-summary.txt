@@ -1,0 +1,8 @@
+Result: 743/745 passed
+Failed: 2 tests
+--- control, originals, same seed, fresh volume (2 runs):
+Result: 743/745 passed
+  1) test scenario 2 / D6: the rows of the replay the replay's room read touches the same number of rows for 20 and for 
+  2) test scenario 4: the read does not scan the hidden stretch cursor = join, leave and re-join without a sync: the roo
+done
+Result: 743/745 passed

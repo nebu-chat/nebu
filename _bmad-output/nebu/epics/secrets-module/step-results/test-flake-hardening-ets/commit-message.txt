@@ -1,0 +1,20 @@
+test(secrets-module): delete ETS tables in test setup/on_exit without a check-then-delete race (test-flake-hardening-ets)
+
+`if :ets.info(tab) != :undefined, do: :ets.delete(tab)` is a TOCTOU: the named table of a dead owner
+process is freed asynchronously, and on_exit runs in another process after the owner exited, so the
+table can still be reported while the delete already finds it gone (ArgumentError). A full run hit it
+in SetRoomStateTest AC9; the pattern was copy-pasted into 65 test files.
+
+- new shared helper Nebu.Test.Ets.delete_if_present/1 (test/nebu/test_hygiene/ets_test_support.exs,
+  required first in test_helper.exs, suffix added to test_ignore_filters in mix.exs): guards its
+  argument, tolerates an absent / dead-owner table, still raises for a table of a live foreign owner
+- all 150 check-then-delete forms (and the two forms the scanner cannot see) in 65 test files now call it
+- pin test_hygiene/ets_cleanup_guard_test.exs scans server/test and fails on every unguarded
+  check-then-delete (blind spots listed in its moduledoc), plus behaviour tests of the helper
+- audit.md records the residual: `delete_all_objects` after a presence check is the same class
+  (about 100 sites, OPEN follow-up); the 4 plan-dependent rows-read tests were NOT reproducible in
+  three experiments (dirty db after a full run, aggressive autovacuum, held snapshot) and stay open
+
+Verified in the private stack: pin + helper 10/10, 65 touched files 1117/1117, full integration run
+14496/14500 (2 pre-existing + 2 load flakes of untouched modules that pass alone, recorded as open).
+Test-only: no change in server/lib.

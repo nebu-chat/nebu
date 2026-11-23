@@ -39,6 +39,9 @@ defmodule Nebu.Matrix.Session.OAuthSessionStoreTest do
   defp dev, do: "DEV" <> String.upcase(T.rand(4))
   defp m(fun, args), do: apply(Nebu.Matrix, fun, args)
 
+  defp pending_aad(uid, device_id, cid),
+    do: T.pending_rt_aad(%{"user_id" => uid, "device_id" => device_id, "client_id" => cid})
+
   defp attrs(cid, uid, device_id, overrides \\ %{}) do
     Map.merge(
       %{
@@ -47,7 +50,7 @@ defmodule Nebu.Matrix.Session.OAuthSessionStoreTest do
         client_id: cid,
         scope: T.matrix_scope(T.stable_prefix(), device_id),
         oauth_code_hash: T.sha256_hex("code-" <> T.rand(8)),
-        idp_rt_enc: Nebu.Web.SecretBox.encrypt("idp-rt-" <> T.rand(6)),
+        idp_rt_enc: Nebu.Web.SecretBox.encrypt("idp-rt-" <> T.rand(6), aad: pending_aad(uid, device_id, cid)),
         auth_time: System.system_time(:second) - 30,
         access_ttl_seconds: 900
       },
@@ -86,7 +89,12 @@ defmodule Nebu.Matrix.Session.OAuthSessionStoreTest do
       assert row["client_id"] == cid
       assert row["scope"] == a.scope
       assert row["oauth_code_hash"] == a.oauth_code_hash
-      assert row["oidc_refresh_token"] == a.idp_rt_enc, "the IdP RT ciphertext is stored verbatim (T5), never decrypted"
+      # oauth-modules-aad-binding (AC3): the pending-bound ciphertext is re-sealed under the session AAD in the INSERT transaction
+      assert row["oidc_refresh_token"] != a.idp_rt_enc, "the session row never holds the pending-bound ciphertext"
+      assert {:ok, plain} = Nebu.Web.SecretBox.decrypt(a.idp_rt_enc, aad: pending_aad(uid, d, cid))
+      assert Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: T.session_rt_aad(uid, d)) == {:ok, plain}
+      assert {:error, _} = Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: pending_aad(uid, d, cid))
+      assert {:error, _} = Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: T.session_rt_aad(uid, "OTHERDEV"))
       assert row["auth_time"] == a.auth_time
       assert row["access_token_hash"] == T.token_hash(out.access_token)
       assert row["refresh_token_hash"] == T.token_hash(out.refresh_token)
@@ -99,6 +107,37 @@ defmodule Nebu.Matrix.Session.OAuthSessionStoreTest do
       at_secs = DateTime.diff(row["expires_at"], row["created_at"])
       assert at_secs in 899..900, "expires_at = now() + 900 s (T4)"
       assert out.expires_in <= at_secs, "T33: expires_in never exceeds the stored lifetime"
+    end
+
+    test "a pending blob of another user, device or client fails closed: {:error, :decrypt_failed}, no row, no token in the error", %{cid: cid} do
+      uid = T.provision_user!()
+      d = dev()
+      other_cid = T.oauth_client!(["https://app.example.com/cb"])
+      foreign = [pending_aad("@someone-else:test.local", d, cid), pending_aad(uid, "OTHERDEV", cid), pending_aad(uid, d, other_cid)]
+
+      for aad <- foreign do
+        enc = Nebu.Web.SecretBox.encrypt("idp-rt-secret-" <> T.rand(6), aad: aad)
+        result = m(:oauth_issue_session, [attrs(cid, uid, d, %{idp_rt_enc: enc})])
+        assert result == {:error, :decrypt_failed}
+        refute inspect(result) =~ "idp-rt-secret"
+        assert T.session_rows(uid, d) == []
+      end
+    end
+
+    test "a pre-story (no-AAD) IdP RT blob is still accepted once and re-sealed under the session AAD", %{cid: cid} do
+      uid = T.provision_user!()
+      d = dev()
+      enc = Nebu.Web.SecretBox.encrypt("legacy-idp-rt")
+      _ = issue!(attrs(cid, uid, d, %{idp_rt_enc: enc}))
+      [row] = T.session_rows(uid, d)
+      assert Nebu.Web.SecretBox.decrypt(row["oidc_refresh_token"], aad: T.session_rt_aad(uid, d)) == {:ok, "legacy-idp-rt"}
+    end
+
+    test "no IdP refresh token (nil): the session row holds NULL", %{cid: cid} do
+      uid = T.provision_user!()
+      d = dev()
+      _ = issue!(attrs(cid, uid, d, %{idp_rt_enc: nil}))
+      assert [%{"oidc_refresh_token" => nil}] = T.session_rows(uid, d)
     end
 
     test "access_ttl_seconds is honoured and capped by the session maximum (LEAST, T3)", %{cid: cid} do
@@ -277,9 +316,10 @@ defmodule Nebu.Matrix.Session.OAuthSessionStoreTest do
       {:ok, r} =
         m(:oauth_refresh_session, [session_for(out.refresh_token), :current, out.refresh_token, refresh_opts(%{idp_revalidation: :per_refresh})])
 
-      enc = T.row_by_at(r.access_token)["oidc_refresh_token"]
+      row = T.row_by_at(r.access_token)
+      enc = row["oidc_refresh_token"]
       refute enc == "rotated-idp-rt-new"
-      assert Nebu.Web.SecretBox.decrypt(enc) == {:ok, "rotated-idp-rt-new"}
+      assert Nebu.Web.SecretBox.decrypt(enc, aad: T.session_rt_aad(row)) == {:ok, "rotated-idp-rt-new"}
     end
   end
 

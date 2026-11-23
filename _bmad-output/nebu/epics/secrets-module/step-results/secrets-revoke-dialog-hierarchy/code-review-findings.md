@@ -1,0 +1,7 @@
+# code-review — cycle 0
+INFO | prescan | prescan has no MAJOR/MINOR/HINT lines (28 added lines, 3 files) | -
+INFO | server/test/nebu/admin/secrets_live_test.exs:834 | `assert class =~ "border-error"` is a substring check that also matches `hover:border-error`, so dropping the base border class (the 3:1 border at rest, WCAG 1.4.11) would not fail the test | split the class string on whitespace and assert `"border-error" in classes` (same for the other tokens)
+INFO | server/test/nebu/admin/secrets_live_test.exs:818 | the new test guards correctly: it fails on the old `btn btn-error` markup (refute btn-error, assert btn-outline) and on the `btn-outline btn-error` regression; the confirm stays solid (assert btn-error, refute btn-outline). Not tautological | -
+INFO | server/lib/nebu/admin/secrets_live.ex:391 | only the class changed; id, :if, phx-click, phx-value-name/version/deactivate and the label are byte-identical; the class string matches the existing trace_map.ex:916 outline-error idiom and uses theme tokens (status-error-text #fca5a5, error-content) | -
+INFO | e2e/features/admin/secrets-admin-ui.feature:98 | the axe step is placed directly after the dialog-open step as the brief requires (both buttons visible, optional secret with a predecessor) | -
+INFO | staged set | no run artefact staged (pipeline-state.yaml unstaged, step-results untracked); the brief's claim that the old test asserted btn-error on #revoke-confirm-deactivate was wrong (HEAD has no such assertion), so a new test was the right shape | -

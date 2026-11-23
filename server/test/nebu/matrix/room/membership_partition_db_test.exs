@@ -868,6 +868,8 @@ defmodule Nebu.Matrix.Room.MembershipPartitionDbTest do
 
   describe "D2 - EXPLAIN of the partition reads" do
     @tag ac: "plan-assertions-state-a-bound-not-an-index-name"
+    @tag skip: Nebu.Test.PerfLimits.skip_unless_perf_run()
+    @tag :perf
     test "with sequential scans disabled no Seq Scan survives in any of the four reads (an existing index serves each)" do
       user = user!()
       inviter = user!()
@@ -897,7 +899,9 @@ defmodule Nebu.Matrix.Room.MembershipPartitionDbTest do
           for {sql, params} <- statements do
             # not the NAME of an index (which of the two room-prefixed indexes serves a room of three rows depends on index sizes): the read is BOUNDED, i.e. the 300 irrelevant rows of the room are not read
             read = events_rows_read(sql, params)
-            assert read <= 40, "latest_member_events read #{read} rows of events (a read of the whole room would be #{@bulk_rows} or more)"
+            # two-level limit (bugfix test-flake-hardening-perf): healthy = a handful of rows (the 3 relevant events of the room, target 12); HARD limit 40 = the old absolute bound
+            # (a read of the whole room would be @bulk_rows or more)
+            Nebu.Test.PerfLimits.assert_rows!(read, [target: 12, limit: 40, hidden: @bulk_rows], "latest_member_events")
           end
         end
 

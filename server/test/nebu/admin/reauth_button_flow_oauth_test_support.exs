@@ -282,7 +282,7 @@ defmodule Nebu.Admin.ReauthButtonFlowSupport do
 
   defp assert_state_attr!(_doc, _form, _expected), do: :ok
 
-  @doc "The stale hint is reworded to the new flow: sign in FIRST (no 'If you are asked to sign in again'); the storage hint keeps naming the keys."
+  @doc "The stale hint is reworded to the new flow: sign in FIRST (no 'If you are asked to sign in again'); the storage hint names Test Connection (the credentials are not a field of the form any more)."
   def assert_stale_hint!(doc, form) do
     text = hint_text(doc, hint_id(doc, form))
     refute text =~ ~r/if you are asked to sign in again/i, "#{form.key}: the old hint wording is gone: #{text}"
@@ -301,9 +301,10 @@ defmodule Nebu.Admin.ReauthButtonFlowSupport do
     text
   end
 
-  # the storage target hint, in BOTH states: the access key and the secret key are never filled in, Test Connection needs no sign-in
+  # the storage target hint, in BOTH states: Test Connection needs no sign-in. It no longer talks about the access key and the secret key:
+  # they are not inputs of this form (they are the secrets of /admin/secrets), so a screen reader must not hear about fields that are not there.
   defp assert_keys_sentence!(form, text) do
-    assert text =~ ~r/access key/i and text =~ ~r/secret key/i and text =~ ~r/never/i, "#{form.key}: the keys are never pre-filled: #{text}"
+    refute text =~ ~r/access key|secret key/i, "#{form.key}: the hint does not describe credential inputs that no longer exist: #{text}"
     assert text =~ ~r/test connection (needs no new sign-in|does not use up the sign-in)/i, "#{form.key}: Test Connection needs no sign-in / does not use up the sign-in: #{text}"
   end
 

@@ -131,7 +131,7 @@ defmodule Nebu.OAuth.OAuthConsentFlowTest do
         assert row["scope"] == "urn:matrix:client:api:* urn:matrix:client:device:AbCdEfGhIj"
         assert row["response_mode"] == "fragment"
         refute row["idp_rt_enc"] == nil
-        assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"]), "the IdP refresh token is stored SecretBox-encrypted only"
+        assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"], aad: T.pending_rt_aad(row)), "the IdP refresh token is stored SecretBox-encrypted only"
         refute row["binding_hash"] =~ c.flow.state
       end
     end
@@ -364,7 +364,7 @@ defmodule Nebu.OAuth.OAuthConsentFlowTest do
       assert row["device_id"] == "AbCdEfGhIj"
       assert row["redirect_uri"] == @https
       assert row["used_at"] == nil
-      assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"])
+      assert {:ok, _} = Nebu.Web.SecretBox.decrypt(row["idp_rt_enc"], aad: T.pending_rt_aad(row))
     end
   end
 

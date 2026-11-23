@@ -139,7 +139,7 @@ defmodule Nebu.Matrix.SyncWakeupsClusterSupport do
 
   @doc "ETS table, injected seams, cleared :NebuTxnDedup; everything is undone by on_exit callbacks of the calling test."
   def install do
-    if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
 
     for {app, key, value} <- [
@@ -163,11 +163,11 @@ defmodule Nebu.Matrix.SyncWakeupsClusterSupport do
     end
 
     # :NebuTxnDedup is created at application boot and cannot be recreated: clear it between tests
-    if :ets.whereis(:NebuTxnDedup) != :undefined, do: :ets.delete_all_objects(:NebuTxnDedup)
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     ExUnit.Callbacks.on_exit(fn ->
-      if :ets.info(@table) != :undefined, do: :ets.delete(@table)
-      if :ets.whereis(:NebuTxnDedup) != :undefined, do: :ets.delete_all_objects(:NebuTxnDedup)
+      Nebu.Test.Ets.delete_if_present(@table)
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

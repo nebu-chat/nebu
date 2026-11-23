@@ -84,9 +84,7 @@ defmodule Nebu.Matrix.EventDispatcher.SendEventTest do
   setup do
     # Create the ETS table for FakeDB (public so Room GenServer processes can
     # access it). Guard against stale tables from --watch reruns.
-    if :ets.info(:send_event_test_db) != :undefined do
-      :ets.delete(:send_event_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:send_event_test_db)
 
     :ets.new(:send_event_test_db, [:named_table, :public, :set])
 
@@ -105,9 +103,7 @@ defmodule Nebu.Matrix.EventDispatcher.SendEventTest do
     # :NebuTxnDedup is a named ETS table created at Application boot
     # (Nebu.Matrix.Room.Application). It CANNOT be deleted and recreated between tests.
     # Clear all entries before each test to prevent idempotency state leakage.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       # Remove Application overrides.
@@ -115,14 +111,10 @@ defmodule Nebu.Matrix.EventDispatcher.SendEventTest do
       Application.delete_env(:event_dispatcher, :server_name)
 
       # Drop the ETS table created for this test (guard against double-delete).
-      if :ets.info(:send_event_test_db) != :undefined do
-        :ets.delete(:send_event_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:send_event_test_db)
 
       # Clear :NebuTxnDedup entries left by this test.
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

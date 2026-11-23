@@ -39,10 +39,13 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
     "released_delete_after_days" => ""
   }
 
-  @storage %{"endpoint" => "93.184.216.34:9000", "bucket" => "media-bucket", "region" => "us-east-1", "use_ssl" => "false", "access_key" => "AKIAGATETEST", "secret_key" => "gate-test-secret", "s3_key_prefix_template" => "{media_id}"}
+  @storage %{"endpoint" => "93.184.216.34:9000", "bucket" => "media-bucket", "region" => "us-east-1", "use_ssl" => "false", "s3_key_prefix_template" => "{media_id}"}
 
   setup do
     test_pid = self()
+    # FIRST: isolate!/0 snapshots the app env it restores in its on_exit (which runs LAST). Called after the put_env calls
+    # below it would snapshot FakeAuditRepo and restore it, leaking the fake audit repo into every later test.
+    Nebu.Secrets.TestSupport.isolate!()
     Application.put_env(:nebu_http, :admin_csrf_bypass, true)
     Application.put_env(:compliance, :repo, FakeAuditRepo)
     Application.put_env(:nebu_http, :admin_secret_at_rest, "media-gate-test-at-rest-secret")
@@ -55,7 +58,9 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
       :ok
     end)
     Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
-    Application.put_env(:nebu_http, :media_storage_env_reader, fn -> %{} end)
+    # the stored target is the environment's own target 93.184.216.34:9000 (http), with credentials in the Secrets ENV store
+    Application.put_env(:nebu_http, :media_storage_env_reader, fn -> %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "93.184.216.34:9000", "NEBU_MEDIA_STORAGE_USE_SSL" => "false"} end)
+    Nebu.Secrets.TestSupport.set_env!(%{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "AKIAGATETEST", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "gate-test-secret"})
     Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn candidate ->
       send(test_pid, {:tested, candidate.endpoint})
       :ok
@@ -181,7 +186,7 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
     end
 
     test "the storage form: the orphan-risk re-render (200, nothing written) and a failing write keep the marker" do
-      Application.put_env(:nebu_http, :media_storage_config_loader, fn -> %{"endpoint" => "old-endpoint:9000", "bucket" => "old", "region" => "us-east-1", "use_ssl" => false, "access_key_encrypted" => nil, "secret_key_encrypted" => nil, "s3_key_prefix_template" => "{media_id}", "archive_bucket" => nil, "iam_endpoint" => nil, "sts_endpoint" => nil} end)
+      Application.put_env(:nebu_http, :media_storage_config_loader, fn -> %{"endpoint" => "old-endpoint:9000", "bucket" => "old", "region" => "us-east-1", "use_ssl" => false, "target_changed_at" => nil, "s3_key_prefix_template" => "{media_id}", "archive_bucket" => nil, "iam_endpoint" => nil, "sts_endpoint" => nil} end)
       Application.put_env(:nebu_http, :media_files_storage_key_count_fun, fn -> 3 end)
 
       warned = admin_conn(:post, "/admin/media/settings/storage", @storage) |> with_marker() |> call()
@@ -233,11 +238,11 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
       assert marker_kept?(with), "a test persists nothing: it must not spend the marker"
     end
 
-    test "D4: blank keys for a foreign endpoint: the page says to enter the keys, the test function is never called" do
-      blank = Map.merge(@storage, %{"access_key" => "", "secret_key" => ""})
-      conn = admin_conn(:post, "/admin/media/settings/storage/test-connection", blank) |> call()
+    test "D4 / AC9.4: a foreign endpoint: the page says to set credentials for this target first, the test function is never called" do
+      foreign = Map.put(@storage, "endpoint", "93.184.216.35:9000")
+      conn = admin_conn(:post, "/admin/media/settings/storage/test-connection", foreign) |> call()
       assert conn.status == 200
-      assert conn.resp_body =~ "Enter the access key and secret key to test a different endpoint"
+      assert conn.resp_body =~ "Set credentials for this target first"
       refute_received {:tested, _}
     end
 
@@ -251,7 +256,7 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
   # story admin-reauth-button-flow: stale = the link "Sign in again to save" (hint: sign in first), fresh = the Save button (hint: the validity line);
   # the full matrix is in admin_reauth_button_flow_media_test.exs
   describe "UX B1 — the page says in advance how Save needs a fresh sign-in" do
-    test "both forms have the hint and the control points at it (aria-describedby), the storage hint names the keys; Test Connection needs none" do
+    test "both forms have the hint and the control points at it (aria-describedby), the storage hint names no keys (they live in the Secrets page); Test Connection needs none" do
       {:ok, stale} = admin_conn(:get, @page, %{}) |> call() |> Map.fetch!(:resp_body) |> Floki.parse_document()
       {:ok, fresh} = admin_conn(:get, @page, %{}) |> with_marker() |> call() |> Map.fetch!(:resp_body) |> Floki.parse_document()
 
@@ -270,7 +275,11 @@ defmodule Nebu.Admin.AdminMediaSettingsGateTest do
         assert Floki.text(save) =~ "Save"
       end
 
-      assert stale |> Floki.find("p#media-storage-reauth-hint") |> Floki.text() =~ "secret key"
+      # media-storage-consumes-secrets: the form has no key inputs any more, so the hint must not talk about keys
+      storage_hint = stale |> Floki.find("p#media-storage-reauth-hint") |> Floki.text()
+      refute storage_hint =~ "secret key"
+      refute storage_hint =~ "access key"
+      assert storage_hint =~ "Test Connection"
     end
   end
 

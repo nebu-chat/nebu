@@ -69,7 +69,7 @@ defmodule Nebu.Matrix.EventDispatcher.AutoJoinJoinRuleTest do
   end
 
   setup do
-    if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+    Nebu.Test.Ets.delete_if_present(@ets)
     :ets.new(@ets, [:named_table, :public, :set])
 
     snapshot =
@@ -93,7 +93,7 @@ defmodule Nebu.Matrix.EventDispatcher.AutoJoinJoinRuleTest do
         end
       end
 
-      if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+      Nebu.Test.Ets.delete_if_present(@ets)
     end)
 
     :ok

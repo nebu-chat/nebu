@@ -91,7 +91,7 @@ defmodule Nebu.Matrix.OAuthSession do
   # ── issuance (AC7) ───────────────────────────────────────────────────────────
 
   @doc "See `Nebu.Matrix.oauth_issue_session/1`."
-  @spec issue(map()) :: {:ok, map()} | {:error, :inactive | :unavailable | :device_in_use | :client_not_approved}
+  @spec issue(map()) :: {:ok, map()} | {:error, :inactive | :unavailable | :device_in_use | :client_not_approved | :decrypt_failed}
   def issue(attrs) when is_map(attrs) do
     case user_active(attrs.user_id) do
       {:ok, true} -> do_issue(attrs)
@@ -150,6 +150,17 @@ defmodule Nebu.Matrix.OAuthSession do
         )
 
         {:error, :client_not_approved}
+
+      # story oauth-modules-aad-binding: the code row's IdP refresh token is bound to another user, device or client
+      # (or unreadable): the code is spent, nothing was written, the token endpoint answers invalid_grant
+      {:error, :decrypt_failed} ->
+        Logger.warning("oauth session issuance refused: the IdP refresh token of the code is not bound to this grant",
+          user_id: attrs.user_id,
+          device_id: attrs.device_id,
+          client_id: attrs.client_id
+        )
+
+        {:error, :decrypt_failed}
 
       {:error, reason} ->
         Logger.warning("oauth session issuance failed: #{describe(reason)}")
@@ -333,12 +344,14 @@ defmodule Nebu.Matrix.OAuthSession do
   end
 
   defp revalidate(session, _per_refresh) do
-    case Nebu.Matrix.HttpPublic.revalidate_with_idp(session) do
+    # `revalidate_and_migrate/1`: a legacy (no-AAD) stored blob that the IdP did not rotate comes back as the
+    # old plaintext, so the write below re-seals it bound to (user_id, device_id) (story oauth-modules-aad-binding).
+    case Nebu.Matrix.HttpPublic.revalidate_and_migrate(session) do
       {:ok, _claims, nil} ->
         {:ok, nil}
 
       {:ok, _claims, new_rt} when is_binary(new_rt) ->
-        case encrypt(new_rt) do
+        case encrypt(new_rt, session.user_id, session.device_id) do
           {:ok, enc} -> {:ok, enc}
           :error -> {:error, {:unavailable, @db_retry_after_s}}
         end
@@ -361,8 +374,9 @@ defmodule Nebu.Matrix.OAuthSession do
     end
   end
 
-  defp encrypt(plain) do
-    {:ok, Nebu.Web.SecretBox.encrypt(plain)}
+  # The SAME writer and AAD (`matrix_sessions.oidc_refresh_token`, [user_id, device_id]) as the HttpPublic paths.
+  defp encrypt(plain, user_id, device_id) do
+    {:ok, Nebu.Matrix.HttpPublic.encrypt_session_rt(plain, user_id, device_id)}
   rescue
     _ -> :error
   end

@@ -1,0 +1,4 @@
+VERDICT: MAJOR
+COUNTS: major=1 minor=0 hints=0
+REPORT: _bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/review-prescan.md
+TOP: server/priv/migrations/000065_secrets.up.sql: an existing (shipped) migration was modified

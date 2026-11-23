@@ -54,7 +54,7 @@ defmodule Nebu.OAuth.SessionLifetimeCacheTest do
   defp restore(key, {:ok, value}), do: Application.put_env(:nebu_http, key, value)
   defp restore(key, :error), do: Application.delete_env(:nebu_http, key)
 
-  defp clear_cache, do: if(:ets.whereis(@cache) != :undefined, do: :ets.delete_all_objects(@cache))
+  defp clear_cache, do: Nebu.Test.Ets.clear_if_present(@cache)
   defp set_clock(clock, offset_ms), do: :atomics.put(clock, 1, @t0 + offset_ms)
   defp ttl, do: SessionConfig.matrix_session_ttl_seconds()
 

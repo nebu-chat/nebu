@@ -1,0 +1,26 @@
+EXIT=2 tests=? (no ExUnit summary found) time=1270.6s log=_bmad-output/nebu/epics/secrets-module/step-results/secrets-followups-hardening/ci-final.log
+VS_BASELINE: new=0 fixed=16 same(pre-existing)=2 (baseline: 18 failures of 14351 tests) — only NEW failures are listed below
+WARNINGS: 13
+  the variable "discard_bits" is accessed inside size(...) of a bitstring but it was defined outside of the matc @ └─ lib/merkle_map/merkle_tree_impl.ex:54:20: MerkleMap.MerkleTreeImpl.put_leaf/3
+  the variable "levels" is accessed inside size(...) of a bitstring but it was defined outside of the match. You @ └─ lib/merkle_map/merkle_tree_impl.ex:163:27: MerkleMap.MerkleTreeImpl.do_diff_keys/3
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+(no parsable test output — last lines of the log follow)
+  | 
+  | 15:44:46.613 [warning] oauth revoke: storage failure (UndefinedFunctionError)
+  | .
+  | 15:44:46.939 [warning] OIDC: email claim absent for @atdd-oa-4a80c37858:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 15:44:46.940 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-4a80c37858:test.local — ensure the IdP client grants the profile scope if display name is required
+  | 
+  | 15:44:47.007 [warning] OIDC: email claim absent for @atdd-oa-3eeccbc7f4:test.local — ensure the IdP client grants the profile/email scopes if email is required
+  | 
+  | 15:44:47.007 [warning] OIDC: preferred_username/name claim absent for @atdd-oa-3eeccbc7f4:test.local — ensure the IdP client grants the profile scope if display name is required
+  | ...............................
+  | Finished in 1270.6 seconds (34.6s async, 1235.9s sync)
+  | 
+  | Result: 14371/14373 passed, 9 skipped, 95 excluded
+  | Failed: 2 tests
+EXIT=2
+Finished in 1270.6 seconds (34.6s async, 1235.9s sync)
+Result: 14371/14373 passed, 9 skipped, 95 excluded
+Failed: 2 tests

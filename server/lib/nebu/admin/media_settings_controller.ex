@@ -78,14 +78,17 @@ defmodule Nebu.Admin.MediaSettingsController do
   `media-security-admin-control/11b-storage-ui-test-connection`)
 
   `index/2` also assigns `:storage_config` (`Nebu.Media.StorageConfig.get/0`)
-  for the template's second, independent form section. Two new actions:
+  and `:credentials_status` (`Nebu.Media.StorageConfig.credentials_status/0`)
+  for the template's second, independent form section. The form carries NO credential
+  fields (story `secrets-module/media-storage-consumes-secrets`): the access key id and the secret
+  access key are the secrets `media.storage.*` of `Nebu.Secrets`, the section only shows their status
+  (source, version, set / not set, bound to the current target) and links to `/admin/secrets`. Credential
+  params posted by an old client are ignored (never written, never echoed). Two new actions:
 
     * `save_storage/2` — validates the raw params map (plain Elixir, no
       `Ecto.Changeset`, ADR-018), then persists exclusively via
-      `Nebu.Media.StorageConfig.upsert/2` (ADR-020). A blank `access_key`/
-      `secret_key` field means "leave unchanged" — it is OMITTED from the
-      partial-update map handed to `upsert/2`, never written as an explicit
-      `nil` (which would clear the stored secret). Gated by AC4's orphan-risk
+      `Nebu.Media.StorageConfig.upsert/2` (ADR-020), which records the time of a target
+      change (credentials from older database versions are then unbound). Gated by AC4's orphan-risk
       warning: if the submitted `endpoint`/`bucket` differs from the
       currently PERSISTED value (`StorageConfig.persisted_target/0` — never
       `get/0`'s env-var/default-merged view, since a genuinely fresh/empty
@@ -102,8 +105,9 @@ defmodule Nebu.Admin.MediaSettingsController do
       `validate_changes_iam_sts/1` — mirrored at the persist layer by
       `Nebu.Media.StorageConfig.validate_iam_sts_fields/1` so the guard holds
       regardless of caller.
-    * `test_connection/2` — resolves the submitted candidate (blank secrets
-      resolved server-side against the stored secret, ONLY when the submitted endpoint and scheme are the stored ones, else the form must carry the keys) via
+    * `test_connection/2` — resolves the submitted candidate (the credentials of the stored target are
+      attached server-side, ONLY when the submitted endpoint and scheme are the stored ones; any other candidate is
+      "Set credentials for this target first", no request) via
       `Nebu.Media.StorageConfig.test_connection/1` and renders a fixed,
       non-leaking success/failure message — never persists, never touches
       `upsert/2`. A raw `ExAws`/`:hackney` error reason is logged
@@ -127,6 +131,12 @@ defmodule Nebu.Admin.MediaSettingsController do
 
   @storage_generic_failure_message "Connection failed. Check the endpoint, bucket, region, and " <>
                                       "credentials, then try again."
+  @storage_target_credentials_required_message "Set credentials for this target first: the stored credentials are only used " <>
+                                                  "for the stored endpoint and scheme, so a different endpoint or a changed " <>
+                                                  "Use SSL setting cannot be tested with them. Save the target, set its credentials on " <>
+                                                  "the Secrets page, then test again. Nothing was saved."
+  @storage_credentials_unusable_message "The storage credentials are not set for the current target or cannot be read. " <>
+                                           "Set them on the Secrets page, then test again. Nothing was saved."
   @storage_invalid_endpoint_message "Endpoint must be a bare host[:port] value " <>
                                        "(no http:// or https:// scheme prefix)."
   @storage_invalid_iam_sts_message "IAM/STS endpoint is invalid."
@@ -235,21 +245,22 @@ defmodule Nebu.Admin.MediaSettingsController do
             {:error, StorageConfig.describe_invalid_endpoint(candidate.endpoint)}
         )
 
-      # story admin-forms-gate-sweep D4: the stored credentials belong to the stored endpoint and scheme only
-      {:error, :secret_required} ->
-        # for the stored target itself the keys are what is wrong (missing, half a pair, undecryptable): say so
-        message =
-          if StorageConfig.stored_target?(candidate.endpoint, candidate.use_ssl) do
-            "The stored access key and secret key are missing or unusable. Enter both keys to test. Nothing was saved."
-          else
-            "Enter the access key and secret key to test a different endpoint or a changed Use SSL setting: the stored credentials are only used for the stored endpoint and scheme. Nothing was saved."
-          end
-
+      # AC9.4: the stored credentials belong to the stored endpoint and scheme only; the form carries no credential fields
+      {:error, :target_credentials_required} ->
         conn
         |> put_status(200)
         |> render_settings(state_from_config(Config.get()),
           storage_config: storage_config_from_params(params),
-          test_connection_result: {:error, message}
+          test_connection_result: {:error, @storage_target_credentials_required_message}
+        )
+
+      # the stored target's own credentials are not set, not readable or not bound to it: no request was made
+      {:error, reason} when reason in [:storage_credentials_missing, :storage_credentials_unreadable] ->
+        conn
+        |> put_status(200)
+        |> render_settings(state_from_config(Config.get()),
+          storage_config: storage_config_from_params(params),
+          test_connection_result: {:error, @storage_credentials_unusable_message}
         )
 
       {:error, reason} ->
@@ -304,9 +315,8 @@ defmodule Nebu.Admin.MediaSettingsController do
   # persisted (StorageConfig.get/0, the same merged view that pre-fills the
   # form) values, which keeps a no-op/single-field resubmit from writing the
   # whole submitted field set. (The audit `changed_fields` is decided by
-  # StorageConfig.upsert/2 itself, against the row as it was before the write:
-  # it names the really changed fields, so the endpoint / use_ssl added for a
-  # key save below are not named when they equal the stored values.)
+  # StorageConfig.upsert/2 itself, against the row as it was before the write,
+  # and so is the target change time: a changed endpoint / Use SSL is recorded there.)
   # The AC4 orphan-risk-gate comparison above (`target_changed?`)
   # deliberately runs FIRST against the raw, undiffed `changes` — orphan-risk
   # detection must see the actual submitted endpoint/bucket, not a
@@ -316,24 +326,14 @@ defmodule Nebu.Admin.MediaSettingsController do
   # config there is nothing yet to diff against, and `get/0`'s env-var/
   # compiled-default-merged view could otherwise coincidentally match a
   # submitted value and wrongly suppress the very first save (AC1).
-  #
-  # A save that carries keys always writes `endpoint` and `use_ssl` with them (also when they equal the stored view): the
-  # keys are saved for exactly that target, in the same row write, so a row never holds keys for one endpoint and another
-  # endpoint beside them. (`upsert/2` validates the endpoint then, including the SSRF / DNS check.)
   defp changed_storage_keys(changes) do
     persisted = StorageConfig.get()
-    changed = Map.filter(changes, fn {key, value} -> Map.get(persisted, key) != value end)
-
-    if Map.has_key?(changes, :access_key) or Map.has_key?(changes, :secret_key) do
-      Map.merge(changed, Map.take(changes, [:endpoint, :use_ssl]))
-    else
-      changed
-    end
+    Map.filter(changes, fn {key, value} -> Map.get(persisted, key) != value end)
   end
 
   defp confirmed_orphan_risk?(params), do: params["confirm_orphan_risk"] == "true"
 
-  # A validation error re-renders the form with the values the admin typed (never the keys); the message is rendered
+  # A validation error re-renders the form with the values the admin typed; the message is rendered
   # in the Storage Target section, in the position of the Test Connection result, with aria hooks on the fields it is
   # about. The sign-in marker stays and nothing is written or audited.
   defp persist_storage_config(conn, params, changes) do
@@ -347,18 +347,6 @@ defmodule Nebu.Admin.MediaSettingsController do
       {:error, :invalid_endpoint} ->
         render_storage_validation_error(conn, params, StorageConfig.describe_invalid_endpoint(String.trim(params["endpoint"] || "")), ["endpoint"])
 
-      {:error, :secret_required} ->
-        render_storage_validation_error(
-          conn,
-          params,
-          "Enter the access key and secret key to use a different endpoint or a changed Use SSL setting. " <>
-            "The stored credentials are only used for the stored endpoint and scheme. Nothing was saved.",
-          ["access_key", "secret_key"]
-        )
-
-      {:error, :key_pair_required} ->
-        render_storage_validation_error(conn, params, "Enter both the access key and the secret key. Nothing was saved.", ["access_key", "secret_key"])
-
       {:error, _reason} ->
         conn
         |> put_status(200)
@@ -368,8 +356,7 @@ defmodule Nebu.Admin.MediaSettingsController do
   end
 
   # `fields`: the ids of the inputs the message is about (aria-invalid / aria-describedby). A ticked orphan-risk
-  # confirmation stays ticked and its warning stays visible, so the next submit with the keys passes without a third
-  # round trip.
+  # confirmation stays ticked and its warning stays visible, so the next submit passes without a third round trip.
   defp render_storage_validation_error(conn, params, message, fields) do
     confirmed? = confirmed_orphan_risk?(params)
     existing_count = if confirmed?, do: DB.count_media_with_storage_key(), else: 0
@@ -385,10 +372,10 @@ defmodule Nebu.Admin.MediaSettingsController do
   end
 
   # Required: endpoint/bucket. Optional fields (region, s3_key_prefix_template,
-  # archive_bucket, access_key, secret_key) are OMITTED from the returned map
+  # archive_bucket) are OMITTED from the returned map
   # when blank, so Nebu.Media.StorageConfig.upsert/2's partial-update
-  # semantics leave them untouched — this is what makes a blank secret field
-  # mean "leave unchanged" (AC2) rather than "clear the stored secret".
+  # semantics leave them untouched. No credential param is ever read (they are
+  # managed on /admin/secrets); one posted by an old client is ignored.
   # iam_endpoint/sts_endpoint are infra metadata about how to reach the
   # store, not the store target itself — bugfix-add-sts-iam-endpoints-to-
   # admin-ui (AC3/AC4) deliberately does NOT add them to target_changed?/3's
@@ -501,8 +488,6 @@ defmodule Nebu.Admin.MediaSettingsController do
             resolved.sts_endpoint,
             not is_nil(blank_to_nil(persisted_iam_sts.sts_endpoint))
           )
-          |> maybe_put_field(:access_key, params["access_key"])
-          |> maybe_put_field(:secret_key, params["secret_key"])
 
         case validate_changes_iam_sts(changes) do
           :ok -> {:ok, changes}
@@ -691,9 +676,8 @@ defmodule Nebu.Admin.MediaSettingsController do
     end
   end
 
-  # Candidate map for Nebu.Media.StorageConfig.test_connection/1 — atom-keyed,
-  # secrets left nil (not "") when blank so StorageConfig's own blank-secret
-  # resolution (server-side, against the stored decrypted secret) applies.
+  # Candidate map for Nebu.Media.StorageConfig.test_connection/1 — atom-keyed, no credentials: StorageConfig attaches the
+  # credentials of the stored target server-side, and only for a candidate that is the stored target.
   defp candidate_from_params(params) do
     %{
       endpoint: String.trim(params["endpoint"] || ""),
@@ -701,18 +685,14 @@ defmodule Nebu.Admin.MediaSettingsController do
       region: String.trim(params["region"] || ""),
       use_ssl: params["use_ssl"] == "true",
       iam_endpoint: blank_to_nil(params["iam_endpoint"]),
-      sts_endpoint: blank_to_nil(params["sts_endpoint"]),
-      access_key: blank_to_nil(params["access_key"]),
-      secret_key: blank_to_nil(params["secret_key"])
+      sts_endpoint: blank_to_nil(params["sts_endpoint"])
     }
   end
 
   # Echoes the submitted (unsaved) non-secret values back for a blocked/
   # invalid re-render (AC4: "the submitted non-secret field values
-  # preserved, not reset") — access_key/secret_key are always nil here (the
-  # form never renders a value= attribute for them regardless, but keeping
-  # the map itself free of the submitted plaintext is an extra guard against
-  # ever accidentally wiring it into the template later).
+  # preserved, not reset"). The form has no credential fields: a credential
+  # param posted by an old client is not echoed.
   #
   # story admin-reauth-button-flow (Kassandra delta): an endpoint value that carries user info (`user:password@host`, refused by the validation) is NOT
   # echoed either: it holds a credential, like the keys above.
@@ -722,8 +702,6 @@ defmodule Nebu.Admin.MediaSettingsController do
       bucket: params["bucket"] || "",
       region: params["region"] || "",
       use_ssl: params["use_ssl"] == "true",
-      access_key: nil,
-      secret_key: nil,
       s3_key_prefix_template: params["s3_key_prefix_template"] || "",
       archive_bucket: params["archive_bucket"] || "",
       iam_endpoint: echo_endpoint(params["iam_endpoint"]),
@@ -984,15 +962,13 @@ defmodule Nebu.Admin.MediaSettingsController do
   defp nilable_to_string(n) when is_integer(n), do: to_string(n)
 
   defp render_settings(conn, state, opts \\ []) do
-    current_storage_cfg = StorageConfig.get()
-    storage_config = Keyword.get(opts, :storage_config, current_storage_cfg)
+    storage_config = Keyword.get_lazy(opts, :storage_config, &StorageConfig.get/0)
 
     conn
     |> assign(:state, state)
     |> assign_damaged_media_keys()
     |> assign(:storage_config, storage_config)
-    |> assign(:access_key_configured, not is_nil(current_storage_cfg.access_key))
-    |> assign(:secret_key_configured, not is_nil(current_storage_cfg.secret_key))
+    |> assign(:credentials_status, StorageConfig.credentials_status())
     |> assign(:orphan_warning, Keyword.get(opts, :orphan_warning))
     |> assign(:orphan_confirmed, Keyword.get(opts, :orphan_confirmed, false))
     |> assign(:storage_save_error, Keyword.get(opts, :storage_save_error))

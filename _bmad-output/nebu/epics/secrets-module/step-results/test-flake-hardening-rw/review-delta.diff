@@ -1,0 +1,201 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index a58fc0db..ea00c0f9 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-19
++# [test-flake-hardening-rw] 2026-11-19T14:41Z code-review → 3 MINOR → cycle 1
+ # [test-flake-hardening-rw] 2026-11-19T14:38Z ci-gate → gates A 77/77 (100ms worker), B 330/330, C 98/98; full run: 2 pre-existing + 9 MatrixClientCompat 429 (item 6, fixed), 0 M_UNKNOWN_TOKEN
+ # [test-flake-hardening-rw] 2026-11-19T14:18Z dev-story → done (cycle 0)
+ # [test-flake-hardening-rw] 2026-11-19T14:15Z atdd → 5 tests, 2 red verified in container (item 1 session deleted by worker, item 4 default inside window)
+@@ -208,11 +209,11 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "test-flake-hardening-rw"
+-current_step: "code-review"
++current_step: "dev-story"
+ completed:
+   - atdd
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-19T14:38Z"
++last_updated: "2026-11-19T14:41Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/audit.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/audit.md
+index fc84823e..f6e206ff 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/audit.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/audit.md
+@@ -29,6 +29,8 @@ Shared helper: `Nebu.OAuth.TestSupport.default_session_expires_at/0` (server/tes
+ - 000042_oauth_sessions_signing_keys_test.exs inserts (oauth rows and constraint-violation checks, no session use).
+ - token_hashing_migration_test.exs: throwaway database per test (no worker, no shared matrix_sessions table).
+ 
++- Sessions minted by the HTTP legacy login (`http_public.ex` `respond_login`, e.g. tests that POST /login): `expires_at = min(claims exp, ttl)` and the fixtures sign `exp = now + 3600`, so they are worker candidates from their first second. They always carry an encrypted IdP refresh token, so the outcome depends on the exchange (transient error: kept; override seam: extended in place; issuer answering 4xx: hard delete). Left as is: the production path under test, not a fixture default.
++
+ ## Item 6 - MatrixClientCompatTest (shared per-IP /sync bucket)
+ Fixed: `server/test/nebu/matrix/matrix_client_compat_test.exs` got ONE module-level `setup do Nebu.OAuth.TestSupport.isolate_rate_limits!() ... end` (before the first describe), so it runs
+ FIRST for every test of every describe. Describes covered: "auth gate on the client-compat endpoints" and "parse_timeout/1" (no setup of their own), and the describes with their own `setup`
+@@ -41,3 +43,8 @@ sync_token_per_device_http_test, sync_rejoin_range_scan_bound_http_test, sync_me
+ create_room_invites_http_test, member_prev_content_http_test, forget_room_membership_purge_test, read_markers_test, account_data_test, cross_signing_test,
+ spaces_foundation_integration_test, spaces_state_events_integration_test, device_keys_test, to_device_routes_test (all server/test/nebu/matrix/); web/oidc_plug_*_test and
+ web/log_store/* mention the path only for auth / logging checks. Many of these use `T.matrix_request` with a per-request peer address (see room_keys_oauth_test_support) and are not affected.
++
++## Note (review INFO, cycle 0): sessions minted by the HTTP legacy login
++`Nebu.Matrix.HttpPublic.respond_login` (http_public.ex ~l.536) gives its session `expires_at = min(claims exp, ttl)`; the test fixtures sign `exp = now + 3600`, so such a session is a RefreshWorker candidate from its
++first second as well. It is left as is on purpose: it always carries an encrypted IdP refresh token, so the worker's redemption is an IdP exchange, not `:no_oidc_refresh_token` (outcome: transient failure = kept,
++override seam = extended in place, an issuer that answers 4xx = hard delete). If a login-created token ever shows a mid-test 401, give the fixture an `exp` beyond `now + lookahead`.
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md
+new file mode 100644
+index 00000000..86f9b028
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md
+@@ -0,0 +1,9 @@
++# code-review — cycle 0
++MINOR | server/test/nebu/oauth/oauth_test_support.exs:1928-1932 | default_session_expires_at = now + min(lookahead + 3600, ttl): when the effective TTL <= lookahead (+600 s pin margin) the default falls back INTO the worker window (TTL floor 3600 == default lookahead; login_refresh_test.exs:325 sets env TTL 60; session_lifetime_* tests save 3600). Not handled and not documented: the @doc promises "safely OUTSIDE". The pin (refresh_worker_session_isolation_test.exs:118) does fail loudly in that config, but only when it runs under it | document the limitation in the @doc and the pin moduledoc ("TTL < lookahead + margin: no default outside the window, pass explicit expires_at / RT"), or raise in the helper when ttl < lookahead + margin so the caller fails at the call site instead of a later 401
++MINOR | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:8-10 | moduledoc still says, in present tense, that legacy_session!/3 "creates its row with expires_at: now + 3600 s by DEFAULT, i.e. exactly on the lookahead boundary"; false in the same changeset that ships the fix (stale RED prose) | rewrite in past tense ("created ... before the fix") and point to default_session_expires_at/0
++MINOR | docs/stories/secrets-module/follow-ups.md:191,208,210 | the three mid-test 401 M_UNKNOWN_TOKEN entries stay OPEN with "next step: probe/instrumented rerun", though this run found and fixed the root cause (RefreshWorker deleting default legacy_session! rows); the item-6 victim MatrixClientCompatTest and the list of unisolated /sync modules (audit.md) are not recorded as a follow-up either | add a resolution line (bug test-flake-hardening-rw, root cause + fix) to the three entries and a follow-up row for the listed /sync modules without isolate_rate_limits!/0
++INFO | _bmad-output/.../test-flake-hardening-rw/audit.md | audit covers Store.create / legacy_session! / raw INSERT only; sessions minted by the HTTP legacy login (http_public.ex:536 respond_login) get expires_at = min(claims exp, ttl), and the test fixtures sign exp = now + 3600, so they are worker candidates from their first second. They always carry an encrypted IdP RT, so the outcome depends on the exchange: transient (kept), override seam (extended in place), or an issuer answering 4xx (hard delete) | add one line to audit.md naming this path and why it is left as is
++INFO | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:55 | the forced cycle visits every leftover candidate row of the shared DB, incl. foreign rows with encrypted RTs (one IdP exchange each); the 60 s :sys.get_state barrier can time out on a very dirty DB | acceptable; note it if it ever flakes
++INFO | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:65-74 | verified: candidate_in?/2 is the worker's candidates/0 predicate verbatim (revoked_at IS NULL, auth_api legacy, expires_at <= NOW()+lookahead, created_at+ttl > NOW()), same env key + default; worker found as direct child of Nebu.Supervisor (application.ex:271, id = module) without sleep or interval change; the control test (near-expiry row IS deleted) keeps the RED test non-vacuous; on_exit uses Repo directly (no sandbox owner), safe after the test process exits | -
++INFO | server/test/nebu/test_hygiene/victim_isolation_contract_test.exs:41-63 | verified: the item-6 pin is structural (regex over comment-stripped source, same style as items 4/5). It is a real pin: before the fix there was no indent-2 setup, so module_setups == [] fails; it also requires the call to be the FIRST statement. The module-level setup (matrix_client_compat_test.exs:127) comes before every describe, so it runs before every describe-level setup | -
++INFO | server/test/nebu/matrix/moderation_test_support.exs:37 | session_expiry is now TTL-capped (it was uncapped now + lookahead + 3600); harmless at the default 8 h TTL and better because there is one definition | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-delta.diff b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-delta.diff
+new file mode 100644
+index 00000000..732674a1
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-delta.diff
+@@ -0,0 +1,40 @@
++diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md
++new file mode 100644
++index 00000000..86f9b028
++--- /dev/null
+++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/code-review-findings.md
++@@ -0,0 +1,9 @@
+++# code-review — cycle 0
+++MINOR | server/test/nebu/oauth/oauth_test_support.exs:1928-1932 | default_session_expires_at = now + min(lookahead + 3600, ttl): when the effective TTL <= lookahead (+600 s pin margin) the default falls back INTO the worker window (TTL floor 3600 == default lookahead; login_refresh_test.exs:325 sets env TTL 60; session_lifetime_* tests save 3600). Not handled and not documented: the @doc promises "safely OUTSIDE". The pin (refresh_worker_session_isolation_test.exs:118) does fail loudly in that config, but only when it runs under it | document the limitation in the @doc and the pin moduledoc ("TTL < lookahead + margin: no default outside the window, pass explicit expires_at / RT"), or raise in the helper when ttl < lookahead + margin so the caller fails at the call site instead of a later 401
+++MINOR | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:8-10 | moduledoc still says, in present tense, that legacy_session!/3 "creates its row with expires_at: now + 3600 s by DEFAULT, i.e. exactly on the lookahead boundary"; false in the same changeset that ships the fix (stale RED prose) | rewrite in past tense ("created ... before the fix") and point to default_session_expires_at/0
+++MINOR | docs/stories/secrets-module/follow-ups.md:191,208,210 | the three mid-test 401 M_UNKNOWN_TOKEN entries stay OPEN with "next step: probe/instrumented rerun", though this run found and fixed the root cause (RefreshWorker deleting default legacy_session! rows); the item-6 victim MatrixClientCompatTest and the list of unisolated /sync modules (audit.md) are not recorded as a follow-up either | add a resolution line (bug test-flake-hardening-rw, root cause + fix) to the three entries and a follow-up row for the listed /sync modules without isolate_rate_limits!/0
+++INFO | _bmad-output/.../test-flake-hardening-rw/audit.md | audit covers Store.create / legacy_session! / raw INSERT only; sessions minted by the HTTP legacy login (http_public.ex:536 respond_login) get expires_at = min(claims exp, ttl), and the test fixtures sign exp = now + 3600, so they are worker candidates from their first second. They always carry an encrypted IdP RT, so the outcome depends on the exchange: transient (kept), override seam (extended in place), or an issuer answering 4xx (hard delete) | add one line to audit.md naming this path and why it is left as is
+++INFO | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:55 | the forced cycle visits every leftover candidate row of the shared DB, incl. foreign rows with encrypted RTs (one IdP exchange each); the 60 s :sys.get_state barrier can time out on a very dirty DB | acceptable; note it if it ever flakes
+++INFO | server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs:65-74 | verified: candidate_in?/2 is the worker's candidates/0 predicate verbatim (revoked_at IS NULL, auth_api legacy, expires_at <= NOW()+lookahead, created_at+ttl > NOW()), same env key + default; worker found as direct child of Nebu.Supervisor (application.ex:271, id = module) without sleep or interval change; the control test (near-expiry row IS deleted) keeps the RED test non-vacuous; on_exit uses Repo directly (no sandbox owner), safe after the test process exits | -
+++INFO | server/test/nebu/test_hygiene/victim_isolation_contract_test.exs:41-63 | verified: the item-6 pin is structural (regex over comment-stripped source, same style as items 4/5). It is a real pin: before the fix there was no indent-2 setup, so module_setups == [] fails; it also requires the call to be the FIRST statement. The module-level setup (matrix_client_compat_test.exs:127) comes before every describe, so it runs before every describe-level setup | -
+++INFO | server/test/nebu/matrix/moderation_test_support.exs:37 | session_expiry is now TTL-capped (it was uncapped now + lookahead + 3600); harmless at the default 8 h TTL and better because there is one definition | -
++diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest
++new file mode 100644
++index 00000000..4daf071f
++--- /dev/null
+++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest
++@@ -0,0 +1,4 @@
+++VERDICT: CLEAN
+++COUNTS: major=0 minor=0 hints=0
+++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
+++TOP: -
++diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
++new file mode 100644
++index 00000000..af136977
++--- /dev/null
+++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
++@@ -0,0 +1,2 @@
+++# review-prescan — 390 added lines, 14 changed files, last shipped migration 000067
+++
++diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt
++new file mode 100644
++index 00000000..8ab5c6d4
++--- /dev/null
+++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt
++@@ -0,0 +1 @@
+++3249a6ce0023a0a1b53a863291e8cc048eed5766
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest
+new file mode 100644
+index 00000000..4daf071f
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
+new file mode 100644
+index 00000000..af136977
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 390 added lines, 14 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt
+new file mode 100644
+index 00000000..8ab5c6d4
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-rw/reviewed-tree.txt
+@@ -0,0 +1 @@
++3249a6ce0023a0a1b53a863291e8cc048eed5766
+diff --git a/docs/stories/secrets-module/follow-ups.md b/docs/stories/secrets-module/follow-ups.md
+index 286cb03d..74300b61 100644
+--- a/docs/stories/secrets-module/follow-ups.md
++++ b/docs/stories/secrets-module/follow-ups.md
+@@ -188,7 +188,7 @@ OPEN, no deterministic reproduction, NOT guess-fixed (what instrumentation is ne
+ - Item 1 `MemberSliceGateTest` FIFO: the two test-side races (`Process.sleep(5)` between spawns, two simultaneous grants racing on `send`) were removed (arrival order by `:sys.get_state(Gate).queue` length, FIFO measured at limit 1, concurrency bound in a separate test). If it still fails under load, the cause is not the test order: print `:sys.get_state(Gate)` and the order list in the failure message.
+ - Item 3 `RateLimitTakeAllTest` / `MembershipWriteLimitsCycle1HttpTest`: no victim-specific defect by reading (both empty the table and use frozen clocks / unique keys). The cycle1 pair-cap test now names unexpected statuses (anything but 200 / 403, i.e. a 5xx / 429 / timeout under load) before the `ok == 3` assertion. Needed: the failure output of the NEXT flaky run (statuses + bodies of the 16 invitations; DB pool queue time, 10 connections vs 8-way `Task.async_stream` next to the member slice gate with 3 slots).
+ - Item 4 `RoomKeysBudgetHttpTest` "DEFAULT cap is 1000 rows": `RK.delete_version` answered 401 inside the 2000-request loop; root cause UNKNOWN. Candidates: a short session ttl cap read through the per-node `Nebu.OAuth.Config` cache (a session-lifetime suite leaving a short saved value in `server_config` plus a cache refill mid-loop ages the `T.legacy_session!` row out), or a global session / device revoke by a detached task. Needed: ONE instrumented run that prints status, body, elapsed time and the session row (`expires_at`, `revoked`) at the first 401; re-login on 401 only after the cause is known.
+-  SECOND OCCURRENCE (2nd full integration run after 248f814d, `step-results/test-flake-hardening/ci-integration-run2.log`): `MembershipWriteLimitsHttpTest` AC3 (d) "createRoom is charged per invitee, all or nothing" (`membership_write_limits_http_test.exs:363`) failed with `invite after 50 invitees: expected 429, got 401 {"errcode":"M_UNKNOWN_TOKEN"}`: the access token became unknown in the MIDDLE of the test, again after a long request series, again passing alone. Common hypothesis to instrument (NOT guess-fixed): the token / session lookup loses the row mid-test, via (a) a session expiry (short ttl cap through the `Nebu.OAuth.Config` cache, see above), (b) the token denylist (ETS table `invalidated_tokens` cache emptied / deleted by another test, or a DB fallback miss), or (c) an ETS table (session / token cache) deleted or recreated by another test (the lazily created, process-owned tables die with the creating test process, see the lesson below). Needed: ONE instrumented run that, at the first 401, prints status, body, elapsed time, the session row (`expires_at`, `revoked`), the denylist state and `:ets.whereis` of every cache table the auth path reads; compare against both occurrences.
++  SECOND OCCURRENCE (2nd full integration run after 248f814d, `step-results/test-flake-hardening/ci-integration-run2.log`): `MembershipWriteLimitsHttpTest` AC3 (d) "createRoom is charged per invitee, all or nothing" (`membership_write_limits_http_test.exs:363`) failed with `invite after 50 invitees: expected 429, got 401 {"errcode":"M_UNKNOWN_TOKEN"}`: the access token became unknown in the MIDDLE of the test, again after a long request series, again passing alone. Common hypothesis to instrument (NOT guess-fixed): the token / session lookup loses the row mid-test, via (a) a session expiry (short ttl cap through the `Nebu.OAuth.Config` cache, see above), (b) the token denylist (ETS table `invalidated_tokens` cache emptied / deleted by another test, or a DB fallback miss), or (c) an ETS table (session / token cache) deleted or recreated by another test (the lazily created, process-owned tables die with the creating test process, see the lesson below). Needed: ONE instrumented run that, at the first 401, prints status, body, elapsed time, the session row (`expires_at`, `revoked`), the denylist state and `:ets.whereis` of every cache table the auth path reads; compare against both occurrences. **RESOLVED (bug test-flake-hardening-rw, 2026-11-19, test-only): root cause = `Nebu.Matrix.Session.RefreshWorker` (started by `Nebu.Application` in the test VM) hard-deleted every default `legacy_session!/3` row (default `expires_at` = now + 3600 s = exactly the worker lookahead, no stored IdP refresh token -> `:no_oidc_refresh_token` = confirmed rejection). Fix: `Nebu.OAuth.TestSupport.default_session_expires_at/0` (now + lookahead + 3600 s, capped by the session TTL), pinned by `test_hygiene/refresh_worker_session_isolation_test.exs`; audit of the other creation sites in `step-results/test-flake-hardening-rw/audit.md`. The hypotheses above (ttl cache, denylist, device revoke) were not the cause.**
+ - Item 7 `SyncRejoinFloorBoundDbTest`: planner-dependent by its own moduledoc ("KNOWN RESIDUAL ... room-only bitmap scan"); needed: the failing plan text of a second failure before changing the bound.
+ - Item 9, load part (oauth_revoke_lock timing, 15-flake family of the 2026-11-16 run): the shared limiter state is addressed, the timing part has no reproduction; needed: failure output per test of the next full run, compared against the helper adoption list.
+ - The tier keys `:rate_limit_<tier>_per_min/_burst` set directly in `moderation_routes_http_test.exs`, `membership_state_http_test.exs`, `power_levels_http_test.exs` are restored per file today; moving them onto `isolate_rate_limits!/0` (which now snapshots every `:rate_limit_*` key) is optional hygiene.
+@@ -205,7 +205,14 @@ OPEN, NOT ours, not touched:
+ 
+ - `MediaDownloadStallTest` "stall robustness ... a failed wait still releases its slot (ceiling of 1 stays usable)" (`media_download_stall_test.exs:1358`): in the integration run 2 (`ci-integration-run2.log` ~15258-15265) ONLY an on_exit failure is listed for this test, `GenServer.stop(pid, :normal, :infinity)` exits with "no process"; ExUnit reports body and on_exit failures together, so the test BODY passed in that run. Proven by the code: this test has TWO linked Agents that are stopped in an on_exit with the same check-then-act pattern (`if Process.alive?(x), do: Agent.stop(x)`): the `state_agent` of the module setup (~l.152-157) and the `calls` agent started by `with_recheck/1` (~l.1305-1321, stop registered ~l.1320). Either stop can exit with "no process" when the agent dies between `alive?` and `stop`. NOT proven: why the agent is already dead in on_exit (candidate, unchecked: a linked, non-trapping Agent dies together with the ExUnit test process, which may exit with `:shutdown` also on a normal test end, so the race could exist on every run and load only widen it; the comment at ~l.150-155 claims the opposite) and which of the two stops raised in run 2 (the log line carries no agent name). A local fix is possible (stop that tolerates an already dead process via `catch :exit, _`, or `start_supervised!`), not done: out of scope of this run, needed first: the stacktrace of the failing on_exit of the next flaky run.
+ - `MembershipWriteLimitsHttpTest` AC3 (d), mid-test 401 `M_UNKNOWN_TOKEN`: added as the second occurrence to the "Item 4" entry of the test-flake-hardening section above, with the common hypothesis to instrument.
+-- THIRD OCCURRENCE of the mid-test 401 (3rd full integration run, `step-results/test-flake-hardening/ci-integration-run3.log`): `RoomKeysLimitsHttpTest` "the REAL cap: 100 000 sessions per version" failed at `chunk 50001: 401 {"errcode":"M_UNKNOWN_TOKEN","error":"Invalid or unknown token"}` (not the "expired" text), half way through the 100 000 sessions. Three different long tests (RoomKeysBudget 2000-request loop, MembershipWriteLimits AC3 (d), RoomKeysLimits 100 000 sessions), one pattern: a token that works for a long series of requests is "unknown" later. Not caused by the flake-hardening changes (the RoomKeysBudget case is already in the baseline log of the run before them). The instrumented run described in the "Item 4" entry now has three cases to compare.
++- THIRD OCCURRENCE of the mid-test 401 (3rd full integration run, `step-results/test-flake-hardening/ci-integration-run3.log`): `RoomKeysLimitsHttpTest` "the REAL cap: 100 000 sessions per version" failed at `chunk 50001: 401 {"errcode":"M_UNKNOWN_TOKEN","error":"Invalid or unknown token"}` (not the "expired" text), half way through the 100 000 sessions. Three different long tests (RoomKeysBudget 2000-request loop, MembershipWriteLimits AC3 (d), RoomKeysLimits 100 000 sessions), one pattern: a token that works for a long series of requests is "unknown" later. Not caused by the flake-hardening changes (the RoomKeysBudget case is already in the baseline log of the run before them). The instrumented run described in the "Item 4" entry now has three cases to compare. **RESOLVED: see the resolution of the Item 4 entry (bug test-flake-hardening-rw, RefreshWorker deleting default `legacy_session!` rows; `audit.md`).**
+ - Full integration runs must start on a FRESH database volume (`down -v`, then `up`): the 3rd run reused the volume of the 2nd and `MatrixSsoTest` "callback mints loginToken; POST /login completes" failed with 500 (alone too, on that volume). Cause: the volume held 9 stored secrets from the earlier run (append-only `secrets` table), the test container has no root secret (log line `Nebu.Secrets.Boot: no root secret (keyring) is configured but 9 stored secret(s) exist`), so the SSO login path cannot decrypt the stored client credentials. Not a defect of the change; it does mean some test(s) leave secret rows behind (see the `media.storage.*` leak in the retrospective) so a second run on the same volume is not clean. Which test leaves them is not identified yet.
+-- INSTRUMENTED RUN for the mid-test 401 (run 4 of the full suite, 2026-11-19, `step-results/test-flake-hardening/ci-integration-run4-diag401.log`, fresh DB): a trigger on `matrix_sessions` logged every DELETE / UPDATE (token hash, expiry, revoked_at) / TRUNCATE with the statement text, application_name and backend pid (`diag-401-triggers.sql`, summary `diag-401-session-log-summary.txt`; installed by hand in the throwaway DB, not part of the repo's migrations). RESULT: the 401 did NOT occur in this run (14481/14486), so the log cannot be correlated with a failure; the other 5 failures were 2 pre-existing, 2 `UserDeletionSchemaGuardTest` (artifact: the diag table has a `user_id` column) and 1 new victim, see next entry. What the log does show: 3 850 events in 14 minutes; the statements that can remove or invalidate a VALID session of an unrelated test are `DELETE ... WHERE client_id = ANY($1)` (715 valid rows), `DELETE ... WHERE user_id = $1` (190), `DELETE ... WHERE user_id IN (SELECT user_id FROM users WHERE deletion_status = 'keys_deleted')` (22; a global erasure statement), the oauth `(user_id, device_id) IN (...)` delete (6) and `UPDATE ... SET expires_at = NOW() + (10 * INTERVAL '1 second')` (3 valid rows get a 10 s life). Next step to make it decisive: a probe in the shared request helper of the three affected tests (RoomKeys support, membership write limits) that, on the first 401 M_UNKNOWN_TOKEN, prints the token hash prefix (12 chars), the timestamp and the session row, then a rerun with the same trigger so the delete/update that touched THAT hash is found by hash12 and time.
++- INSTRUMENTED RUN for the mid-test 401 (run 4 of the full suite, 2026-11-19, `step-results/test-flake-hardening/ci-integration-run4-diag401.log`, fresh DB): a trigger on `matrix_sessions` logged every DELETE / UPDATE (token hash, expiry, revoked_at) / TRUNCATE with the statement text, application_name and backend pid (`diag-401-triggers.sql`, summary `diag-401-session-log-summary.txt`; installed by hand in the throwaway DB, not part of the repo's migrations). RESULT: the 401 did NOT occur in this run (14481/14486), so the log cannot be correlated with a failure; the other 5 failures were 2 pre-existing, 2 `UserDeletionSchemaGuardTest` (artifact: the diag table has a `user_id` column) and 1 new victim, see next entry. What the log does show: 3 850 events in 14 minutes; the statements that can remove or invalidate a VALID session of an unrelated test are `DELETE ... WHERE client_id = ANY($1)` (715 valid rows), `DELETE ... WHERE user_id = $1` (190), `DELETE ... WHERE user_id IN (SELECT user_id FROM users WHERE deletion_status = 'keys_deleted')` (22; a global erasure statement), the oauth `(user_id, device_id) IN (...)` delete (6) and `UPDATE ... SET expires_at = NOW() + (10 * INTERVAL '1 second')` (3 valid rows get a 10 s life). Next step to make it decisive: a probe in the shared request helper of the three affected tests (RoomKeys support, membership write limits) that, on the first 401 M_UNKNOWN_TOKEN, prints the token hash prefix (12 chars), the timestamp and the session row, then a rerun with the same trigger so the delete/update that touched THAT hash is found by hash12 and time. **RESOLVED: see the resolution of the Item 4 entry (bug test-flake-hardening-rw, RefreshWorker deleting default `legacy_session!` rows; `audit.md`).**
+ - NEW victim of the leftover active war-room session (same family as `WarRoomExclusiveScopeTest`, fixed in test-flake-hardening): `Nebu.Admin.LogsLive.TraceMapTest` "AC6: war-room banner - active session" (`logs_live/trace_map_leitstand_test.exs:790`) got `{:error, :conflict, "War Room already active, started by @target:localhost ..., reason: target session - end it first"}` in run 4. Fix direction: end foreign active war-room sessions in its setup, like the fixed module; the polluter that leaves a `@target:localhost` session active is not identified.
++
++### Follow-ups from test-flake-hardening-rw (bug run, 2026-11-19, TEST-ONLY)
++
++- RESOLVED: the three mid-test `401 M_UNKNOWN_TOKEN` entries above (RoomKeysBudget, MembershipWriteLimits AC3 (d), RoomKeysLimits REAL cap): the RefreshWorker deleted default `legacy_session!` rows. Fix + audit: `step-results/test-flake-hardening-rw/` (`audit.md`).
++- FIXED (item 6): `MatrixClientCompatTest` `GET /sync` 429 from the shared per-IP bucket of 127.0.0.1 (full run, seed 978673): module-level `isolate_rate_limits!/0` setup, pinned in `victim_isolation_contract_test.exs`. The polluter that drained the bucket is NOT identified.
++- OPEN (optional hygiene): the other test modules that send `GET /sync` through Plug.Test from the shared peer 127.0.0.1 without `isolate_rate_limits!/0` (list in `audit.md`, section "Item 6"): sync_stream_position_http, sync_stream_position_concurrency, sync_token_per_device_http, sync_rejoin_range_scan_bound_http, sync_membership_partition_http, sync_concurrent, create_room_presets_http, create_room_invites_http, member_prev_content_http, forget_room_membership_purge, read_markers, account_data, cross_signing, spaces_foundation_integration, spaces_state_events_integration, device_keys, to_device_routes. Many use a per-request peer address and are not affected; adopt the helper on the first one that shows a 429 in a full run.
++- LIMITATION: `T.default_session_expires_at/0` has no safe default when the effective session TTL <= worker lookahead + margin (e.g. a test that sets the TTL to 60 s, `login_refresh_test.exs`): such a test passes an explicit `expires_at` / stores an IdP refresh token (see the `@doc`).
+diff --git a/server/test/nebu/oauth/oauth_test_support.exs b/server/test/nebu/oauth/oauth_test_support.exs
+index 678f301f..0a78aec0 100644
+--- a/server/test/nebu/oauth/oauth_test_support.exs
++++ b/server/test/nebu/oauth/oauth_test_support.exs
+@@ -1922,6 +1922,10 @@ defmodule Nebu.OAuth.TestSupport do
+   read from the same app env key / default the worker uses; the extra hour keeps the sliding window `NOW() + lookahead` away from the row for the
+   longest tests), but never beyond the absolute session cap `created_at + SessionConfig.matrix_session_ttl_seconds()`.
+ 
++  LIMITATION: the cap wins. When the effective session TTL is <= lookahead + 600 s (a test that sets the TTL to 60 s, a saved setting of 3600 s = the
++  floor) no default lies outside the window; the row is then a worker candidate. Such a test passes an explicit `expires_at:` and/or an
++  `oidc_refresh_token` itself (the pin test of the hygiene suite fails loudly under that configuration).
++
+   Tests that need a near-expiry row ON PURPOSE (RefreshWorker / expiry tests) pass an explicit `expires_at:` and stay untouched. Pinned by
+   `Nebu.TestHygiene.RefreshWorkerSessionIsolationTest`.
+   """
+diff --git a/server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs b/server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs
+index 6e8659c5..03305425 100644
+--- a/server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs
++++ b/server/test/nebu/test_hygiene/refresh_worker_session_isolation_test.exs
+@@ -5,9 +5,14 @@ defmodule Nebu.TestHygiene.RefreshWorkerSessionIsolationTest do
+ 
+   ROOT CAUSE: the worker is started by `Nebu.Application` in the test VM as well. Each cycle selects every `auth_api = 'legacy'`, not revoked
+   row with `expires_at <= NOW() + lookahead` (default 3600 s); without a stored `oidc_refresh_token` the redemption fails with
+-  `:no_oidc_refresh_token`, which is a CONFIRMED rejection, so the worker hard-deletes the row. `Nebu.OAuth.TestSupport.legacy_session!/3`
+-  creates its row with `expires_at: now + 3600 s` by DEFAULT, i.e. exactly on the lookahead boundary: every such session is a worker
+-  candidate from its first second, and a test that is running when a cycle fires loses its token.
++  `:no_oidc_refresh_token`, which is a CONFIRMED rejection, so the worker hard-deletes the row. BEFORE THE FIX
++  `Nebu.OAuth.TestSupport.legacy_session!/3` created its row with `expires_at: now + 3600 s` by DEFAULT, i.e. exactly on the lookahead boundary:
++  every such session was a worker candidate from its first second, and a test that was running when a cycle fired lost its token. The default is now
++  `Nebu.OAuth.TestSupport.default_session_expires_at/0` (now + lookahead + 3600 s, capped by the session TTL).
++
++  LIMITATION (documented, not hidden): when the effective session TTL is <= lookahead + the pin margin (e.g. a test that sets the TTL to 60 s, or a saved
++  setting of 3600 s) no default lies outside the worker window; the pins below fail loudly under such a configuration. A test that needs a session in that
++  situation passes an explicit `expires_at:` and/or an `oidc_refresh_token`.
+ 
+   Deterministic reproduction (no sleep, no interval change, the worker is neither stopped nor restarted): the worker process of the
+   supervision tree gets one `:refresh` message and `:sys.get_state/2` is the barrier (the mailbox is FIFO, so the cycle is complete when it

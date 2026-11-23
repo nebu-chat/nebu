@@ -129,9 +129,7 @@ defmodule Nebu.Matrix.Room.PowerLevelEnforcementTest do
   # ─── Setup ──────────────────────────────────────────────────────────────────
 
   setup do
-    if :ets.whereis(:fake_room_db) != :undefined do
-      :ets.delete(:fake_room_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:fake_room_db)
 
     :ets.new(:fake_room_db, [:named_table, :set, :public])
     Application.put_env(:room_manager, :db_module, FakeDB)
@@ -141,13 +139,9 @@ defmodule Nebu.Matrix.Room.PowerLevelEnforcementTest do
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
 
-      if :ets.whereis(:fake_room_db) != :undefined do
-        :ets.delete(:fake_room_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:fake_room_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

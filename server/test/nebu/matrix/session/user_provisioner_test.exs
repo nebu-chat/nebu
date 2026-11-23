@@ -24,9 +24,7 @@ defmodule Nebu.Matrix.Session.UserProvisionerTest do
   end
 
   setup do
-    if :ets.whereis(:provisioner_test) != :undefined do
-      :ets.delete(:provisioner_test)
-    end
+    Nebu.Test.Ets.delete_if_present(:provisioner_test)
 
     :ets.new(:provisioner_test, [:named_table, :set, :public])
     Application.put_env(:session_manager, :provisioner_module, FakeProvisioner)
@@ -34,9 +32,7 @@ defmodule Nebu.Matrix.Session.UserProvisionerTest do
     on_exit(fn ->
       Application.delete_env(:session_manager, :provisioner_module)
 
-      if :ets.whereis(:provisioner_test) != :undefined do
-        :ets.delete(:provisioner_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:provisioner_test)
     end)
 
     :ok

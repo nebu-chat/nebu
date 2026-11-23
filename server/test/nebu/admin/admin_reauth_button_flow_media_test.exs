@@ -3,7 +3,7 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
   Story `admin-reauth-button-flow`, forms 6 and 7: the two marker forms of `/admin/media/settings` (storage policy `#media-settings-form`, storage target
   `#media-storage-form`), bound to the ONE marker path `/admin/media/settings`. The second submit of the storage form, "Test Connection"
   (`formaction="/admin/media/settings/storage/test-connection"`, a `:click` gate), stays a plain submit in both states and its answer page renders in the
-  state of the marker. The reworded storage hint keeps saying that the access key and the secret key are never filled in.
+  state of the marker. The storage hint says that Test Connection needs no new sign-in and no longer mentions the access key / secret key (they are not inputs of the form).
 
   Seams: the ones of `admin_media_settings_gate_test.exs` (config / storage writers, the storage loader, the audit repo fake). No database.
   """
@@ -39,10 +39,13 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
     "released_delete_after_days" => ""
   }
 
-  @storage %{"endpoint" => "93.184.216.34:9000", "bucket" => "media-bucket", "region" => "us-east-1", "use_ssl" => "false", "access_key" => "AKIAFLOWTEST", "secret_key" => "flow-test-secret-zq91", "s3_key_prefix_template" => "{media_id}"}
+  @storage %{"endpoint" => "93.184.216.34:9000", "bucket" => "media-bucket", "region" => "us-east-1", "use_ssl" => "false", "s3_key_prefix_template" => "{media_id}"}
 
   setup do
     test_pid = self()
+    # FIRST: isolate!/0 snapshots the app env it restores in its on_exit (which runs LAST). Called after the put_env calls
+    # below it would snapshot FakeAuditRepo and restore it, leaking the fake audit repo into every later test.
+    Nebu.Secrets.TestSupport.isolate!()
     T.put_env_scoped(:admin_csrf_bypass, true)
     Application.put_env(:compliance, :repo, FakeAuditRepo)
     Application.put_env(:nebu_http, :admin_secret_at_rest, "media-flow-test-at-rest-secret")
@@ -58,7 +61,10 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
     end)
 
     Application.put_env(:nebu_http, :media_storage_config_loader, fn -> nil end)
-    Application.put_env(:nebu_http, :media_storage_env_reader, fn -> %{} end)
+    # the stored target is the environment's own target 93.184.216.34:9000 (http), with bound credentials in the Secrets ENV store
+    # (media-storage-consumes-secrets: Test Connection only runs for the stored target, with the credentials of the Secrets module)
+    Application.put_env(:nebu_http, :media_storage_env_reader, fn -> %{"NEBU_MEDIA_STORAGE_ENDPOINT" => "93.184.216.34:9000", "NEBU_MEDIA_STORAGE_USE_SSL" => "false"} end)
+    Nebu.Secrets.TestSupport.set_env!(%{"SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID" => "AKIAFLOWTEST", "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY" => "flow-test-secret-zq91"})
 
     Application.put_env(:nebu_http, :media_storage_test_connection_fun, fn candidate ->
       send(test_pid, {:tested, candidate.endpoint})
@@ -127,28 +133,29 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
       all_stale!(doc)
     end
 
-    test "the storage hint is reworded to sign in first and still says the access key and secret key are never filled in" do
+    test "the storage hint is reworded to sign in first and no longer talks about key inputs that do not exist" do
       text = S.get(@page) |> S.doc() |> S.assert_stale_hint!(S.form(:media_storage))
-      assert text =~ ~r/never/i
+      refute text =~ ~r/access key|secret key|never filled/i
       refute text =~ "If you are asked to sign in again"
       assert text =~ ~r/Test Connection does not use up the sign-in, so you can test and then save/, "the stale hint tells that testing first costs no sign-in: #{text}"
     end
 
-    test "the FRESH storage hint says the validity AND that the access key and secret key are never filled in and Test Connection needs no sign-in" do
+    test "the FRESH storage hint says the validity AND that Test Connection needs no sign-in, without key inputs" do
       text = S.get(@page, ago: 20) |> S.doc() |> S.assert_fresh_hint!(S.form(:media_storage), 4)
-      assert text =~ ~r/secret key[^.]*never|never[^.]*secret key/i
+      refute text =~ ~r/access key|secret key|never filled/i
       assert text =~ ~r/test connection needs no new sign-in/i
     end
 
-    test "the inputs stay editable and the secret key is never pre-filled in either state" do
+    test "the inputs stay editable and the form has no credential inputs (the credentials are a status block) in either state" do
       for marker <- [nil, [ago: 30]] do
         doc = S.get(@page, marker) |> S.doc()
         assert [f] = Floki.find(doc, "form#media-storage-form")
 
         for name <- ["access_key", "secret_key"] do
-          assert [input] = Floki.find(f, ~s(input[name="#{name}"]))
-          assert Floki.attribute(input, "value") in [[], [""]], "#{name} is never pre-filled"
+          assert Floki.find(f, ~s(input[name="#{name}"])) == [], "#{name} is no form field any more"
         end
+
+        assert [_] = Floki.find(f, ~s([data-role="storage-credentials"]))
 
         assert [_] = Floki.find(f, ~s(input#endpoint))
         assert Floki.find(f, ~s(input#endpoint[disabled])) == []
@@ -222,7 +229,7 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
 
     test "the orphan-risk warning (200, nothing saved) renders with the marker kept: BOTH forms still fresh" do
       Application.put_env(:nebu_http, :media_storage_config_loader, fn ->
-        %{"endpoint" => "old-endpoint:9000", "bucket" => "old-bucket", "region" => "us-east-1", "use_ssl" => false, "access_key_encrypted" => nil, "secret_key_encrypted" => nil, "s3_key_prefix_template" => "{media_id}", "archive_bucket" => nil, "iam_endpoint" => nil, "sts_endpoint" => nil}
+        %{"endpoint" => "old-endpoint:9000", "bucket" => "old-bucket", "region" => "us-east-1", "use_ssl" => false, "target_changed_at" => nil, "s3_key_prefix_template" => "{media_id}", "archive_bucket" => nil, "iam_endpoint" => nil, "sts_endpoint" => nil}
       end)
 
       Application.put_env(:nebu_http, :media_files_storage_key_count_fun, fn -> 7 end)
@@ -278,7 +285,7 @@ defmodule Nebu.Admin.AdminReauthButtonFlowMediaTest do
         params =
           if unquote(key) == :media_policy,
             do: %{@policy | "webhook_url" => unquote(canary)},
-            else: %{@storage | "secret_key" => unquote(canary), "access_key" => "canary-access-zq86"}
+            else: Map.merge(@storage, %{"secret_key" => unquote(canary), "access_key" => "canary-access-zq86"})
 
         {post, log} = with_log([level: :debug], fn -> S.post(unquote(path), params, @page, ago: 310) end)
 

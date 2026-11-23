@@ -11,11 +11,15 @@ defmodule Nebu.Media.MediaStorageBlankEndpointTest do
   use ExUnit.Case, async: false
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.StorageAdminTargetSupport, as: T
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   setup do
     T.isolate!()
+    # the credentials come from Nebu.Secrets (database versions: they apply to any saved target without a recorded change)
+    SS.db_credentials!("BLANKAKIDCANARY0003", "blank-secret-canary-0003")
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
     T.decoy_boot_buckets!()
@@ -29,9 +33,7 @@ defmodule Nebu.Media.MediaStorageBlankEndpointTest do
       use_ssl: false,
       region: "saved-region-9",
       bucket: "saved-bucket",
-      archive_bucket: "saved-archive-bucket",
-      access_key: "BLANKAKIDCANARY0003",
-      secret_key: "blank-secret-canary-0003"
+      archive_bucket: "saved-archive-bucket"
     })
   end
 
@@ -48,7 +50,7 @@ defmodule Nebu.Media.MediaStorageBlankEndpointTest do
 
   defp install(:env, endpoint) do
     T.install_row(nil)
-    T.install_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => endpoint, "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "BLANKAKIDCANARY0003", "NEBU_MEDIA_STORAGE_SECRET_KEY" => "blank-secret-canary-0003"})
+    T.install_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => endpoint})
   end
 
   defp assert_nothing_sent do
@@ -93,7 +95,7 @@ defmodule Nebu.Media.MediaStorageBlankEndpointTest do
 
     test "an empty NEBU_MEDIA_STORAGE_ENDPOINT does not hide a saved endpoint: the saved row wins and works" do
       saved = T.start_stub(tag: :saved)
-      T.install_row(T.saved_row(%{endpoint: T.endpoint(saved), use_ssl: false, region: "r-1", bucket: "saved-bucket", access_key: "AKIDX1", secret_key: "sk-x1"}))
+      T.install_row(T.saved_row(%{endpoint: T.endpoint(saved), use_ssl: false, region: "r-1", bucket: "saved-bucket"}))
       T.install_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => ""})
 
       assert :ok = Nebu.Media.Storage.put("obj", "x")

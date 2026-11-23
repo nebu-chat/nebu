@@ -11,4 +11,5 @@
 
 services:
   server:
-    image: ${CI_REGISTRY_IMAGE}/server:${CI_COMMIT_SHA}
+    # NEBU_SERVER_IMAGE_NAME: `server` (the default: integration-test) or `server-e2e` (the browser e2e jobs, see scripts/e2e-ci.sh)
+    image: ${CI_REGISTRY_IMAGE}/${NEBU_SERVER_IMAGE_NAME:-server}:${CI_COMMIT_SHA}

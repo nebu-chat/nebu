@@ -30,9 +30,7 @@ defmodule Nebu.Matrix.Session.EtsStoreTest do
 
     on_exit(fn ->
       # Clear entries after each test; do NOT delete the table itself
-      if :ets.whereis(:NebuSessions) != :undefined do
-        :ets.delete_all_objects(:NebuSessions)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuSessions)
     end)
 
     :ok

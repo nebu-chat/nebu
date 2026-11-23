@@ -31,9 +31,7 @@ defmodule Nebu.Matrix.Presence.ManagerTest do
 
     on_exit(fn ->
       # Clear entries after each test; do NOT delete the table itself
-      if :ets.whereis(:NebuPresence) != :undefined do
-        :ets.delete_all_objects(:NebuPresence)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuPresence)
 
       # MINOR-2 fix: clean up Application.put_env overrides from heartbeat tests
       Application.delete_env(:presence, :unavailable_threshold_ms)

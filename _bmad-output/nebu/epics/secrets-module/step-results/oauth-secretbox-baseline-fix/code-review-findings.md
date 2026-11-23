@@ -1,0 +1,5 @@
+# code-review — cycle 1
+INFO | review-prescan.md | Prescan emitted no MAJOR/MINOR/HINT lines (header only) | -
+INFO | server/lib/nebu/oauth/authorize.ex:629-641, server/lib/nebu/oauth/account.ex:618-628 | Cycle-0 MINOR (bare rescue, misleading log) FIXED in both files: `rescue e ->` logs only inspect(e.__struct__) at warning level (no message, no secret), the :error mapping is kept, and the caller log lines now use neutral wording ("IdP resolution raised (a missing internal secret is one possible cause)") | -
+INFO | server/lib/nebu/oauth/authorize.ex:635, server/lib/nebu/oauth/account.ex:624 | Cycle-0 INFO (no `catch :exit`) was also taken: function-level `rescue` plus `catch :exit, _reason` is valid defp syntax, the exit reason is not logged, `require Logger` is present in both modules. A raise now logs twice (helper warning with struct plus caller error line), which is intended for diagnosability | -
+INFO | server/test | No test pins the new log lines (already recorded in cycle 0, optional capture_log). No remaining reference to the old "failed unexpectedly (no internal secret?)" wording in lib/ or test/ | -

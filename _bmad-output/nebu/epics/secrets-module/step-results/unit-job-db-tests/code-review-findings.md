@@ -1,0 +1,11 @@
+# code-review — cycle 0
+INFO | prescan | no MAJOR/MINOR/HINT lines in review-prescan.md | -
+INFO | server/test/nebu/admin/admin_secret_aad_test.exs:279 | @tag :integration sits between `@tag ac: "AC3"` and the test line; both tags accumulate on this test only, the next test re-declares its own `@tag ac:` | none
+INFO | server/test/nebu/admin/admin_token_refresh_test.exs:523 | tag directly above the target test, after the comment block; no stray tag | none
+INFO | server/test/nebu/admin/logs_live/trace_map_zoom_pan_test.exs:147 | test-level tag inside a describe; @tag chosen over @describetag, fine (one test in describe) | none
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:148 | guard is non-vacuous: the known-caller test pins all 4 callers (incl. oauth_admin_clients_test.exs via @moduletag), and scanner unit tests cover untagged/tag/describetag/moduletag/closed-describe cases | none
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:20 | no false positives: the call regex is anchored at line start after trim, so comments (#), moduledoc lines starting with a backtick, `def without_bootstrap_row! do` and the *_test_support.exs file (not matched by the glob) are all skipped; @sample_call is built by concatenation | none
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:40 | the call is attributed to the nearest preceding `test "` line, so a call in a setup/defp placed after a tagged test is treated as covered (false negative), and indirect callers via helpers are not seen | acceptable for a hygiene guard; mention in the moduledoc if desired
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:29 | only the literal `@moduletag :integration` / `@tag :integration` forms are recognised (`integration: true`, list forms, nested-module moduletag); wrong forms fail loudly, which is the safe direction | none
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:160 | scope is limited to without_bootstrap_row!; other privileged helpers (with_privileged_conn, install_bootstrap_completed!) are not guarded | possible follow-up: widen @call to a list of DB-only helpers
+INFO | server/test/nebu/test_hygiene/db_test_tag_guard_test.exs:161 | scan_test_tree/0 runs a second time to build the failure message | bind the result once

@@ -130,9 +130,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomInitialStateTest do
   end
 
   setup do
-    if :ets.info(:create_room_initial_state_db) != :undefined do
-      :ets.delete(:create_room_initial_state_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:create_room_initial_state_db)
 
     :ets.new(:create_room_initial_state_db, [:named_table, :public, :set])
 
@@ -148,9 +146,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomInitialStateTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -160,13 +156,9 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomInitialStateTest do
       Application.delete_env(:event_dispatcher, :server_name)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(:create_room_initial_state_db) != :undefined do
-        :ets.delete(:create_room_initial_state_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:create_room_initial_state_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

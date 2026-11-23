@@ -1,0 +1,286 @@
+# Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+# last_updated: 2026-11-23
+# [unit-job-db-tests] 2026-11-23T09:33Z security skipped (not-needed), arc42 skipped; committed
+# [unit-job-db-tests] 2026-11-23T09:33Z code-review → CLEAN (cycle 0)
+# [unit-job-db-tests] 2026-11-23T09:30Z dev-story -> 3 tests tagged :integration + db_test_tag_guard_test; CI unit suite without DB 8460 passed (was 3 red), 3 tests + guard with DB 42 passed
+# [unit-job-db-tests] 2026-11-23T09:24Z bug run started: MR 97 unit job 1/4 red, 3 tests of the bc run need a DB (not a flake)
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:51Z arc42 skipped (CSS classes); committed
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:51Z security-review → Kassandra CLEAN
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:37Z code-review → CLEAN (cycle 0)
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:37Z ux-gate → CLEAN
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:36Z dev-story -> deactivate button contrast-safe outline (7.73:1 text), 10/10 scenarios incl. axe with the dialog open, secrets_live+controller 69 passed
+# [secrets-revoke-dialog-hierarchy] 2026-11-23T07:30Z bug run started (owner: deactivate button as contrast-safe outline)
+# [secrets-revoke-button-contrast] 2026-11-23T07:23Z arc42 skipped (CSS classes); committed c3b5deba
+# [secrets-revoke-button-contrast] 2026-11-22T21:22Z security-review → Kassandra CLEAN
+# [secrets-revoke-button-contrast] 2026-11-22T21:20Z ux-gate → CLEAN
+# [secrets-revoke-button-contrast] 2026-11-22T21:19Z dev-story -> solid btn-error (5.58:1), 10/10 secrets scenarios green in container, secrets_live+controller tests 68 passed
+# [secrets-revoke-button-contrast] 2026-11-22T21:16Z bug run started from the first Playwright run (9/10 green; revoke button colour contrast 3.9:1)
+# [secrets-module] 2026-11-22T18:39Z epic-security → CLEAN
+# [oauth-secretbox-baseline-fix] 2026-11-22T18:20Z arc42 skipped (error-path robustness); committed 1df10196
+# [oauth-secretbox-baseline-fix] 2026-11-22T12:59Z security-review → Kassandra CLEAN
+# [oauth-secretbox-baseline-fix] 2026-11-22T12:58Z code-review → CLEAN (cycle 1)
+# [oauth-secretbox-baseline-fix] 2026-11-22T12:55Z code-review → 1 MINOR → cycle 1
+# [oauth-secretbox-baseline-fix] 2026-11-22T12:36Z dev-story -> authorize.ex + account.ex rescue of the IdP step (server_error / unavailable), stale T18 regex; 3 target files 130 passed, new account test red on old code
+# [oauth-secretbox-baseline-fix] 2026-11-22T12:28Z bug run started; tests exist and are red (AC13/T18 stale regex, AC6/D19 real regression)
+# [test-flake-hardening-perf] 2026-11-21T18:54Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 31c542e7 (19 planner/rows-read tests in the :perf chunk with PerfLimits two-level limits + skip guard, make test-perf per file, pin; full default run 14522/14524 = only the 2 pre-existing)
+# [test-flake-hardening-perf] 2026-11-21T18:34Z code-review → 3 MINOR deferred (cycle cap)
+# [test-flake-hardening-perf] 2026-11-21T18:32Z dev-story -> done (cycle 1): floor limit tightened to 250 (owner), db targets from measured values, titles, pin also requires the skip guard, Makefile test-perf loops PER FILE (BusyBox grep fix found by the gate: --include unsupported = silent false green), search limit relative to the table; gate: Makefile logic x2 on fresh volumes: the 7 files 20/20, only the 2 older hardware perf tests fail/flake
+# [test-flake-hardening-perf] 2026-11-21T18:08Z code-review → 1 MAJOR (floor fresh-branch limit 500 = whole room) + 5 MINOR → fix cycle 1; owner decision: tighten to 250
+# [test-flake-hardening-perf] 2026-11-21T16:22Z dev-story -> PerfLimits, 19 P tests tagged + skip guard (module :integration beats exclude), limits; gates: pin 27/27, repro recipe 742 passed 3 skipped; perf chunk: combined run flaky (2/3, predecessor perf files in one VM), each file in its own invocation 20/20 -> Makefile target to loop per file in cycle 1
+# [test-flake-hardening-perf] 2026-11-21T16:07Z atdd -> 27 tests, 26 red verified in container (PerfLimits missing, 19 P tests untagged); classification in audit.md (19 P tests in 7 files); test-review skipped (bug run)
+# [test-flake-hardening-perf] 2026-11-21T16:04Z pipeline started (bug run: plan-dependent rows-read tests reproduced deterministically; move them into the :perf chunk with hard limits; bisect done: any predecessor churn, not one module)
+# [test-flake-hardening-sync] 2026-11-21T11:42Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 22d11423 (SyncConcurrentTest isolates the shared per-IP bucket; pin clamps it like a login predecessor; full run only the 2 pre-existing)
+# [test-flake-hardening-sync] 2026-11-21T11:08Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-sync] 2026-11-21T11:07Z dev-story -> done (cycle 1): pin asserts the clamp (MatchError when the limiter is disabled, verified); file alone 2x green
+# [test-flake-hardening-sync] 2026-11-21T11:06Z code-review → 1 MINOR → cycle 1
+# [test-flake-hardening-sync] 2026-11-21T11:05Z dev-story -> isolate_rate_limits!/0 first in setup; gate: pin red before (429), green after 1/1 x5 seeds; ci-gate full run on a fresh volume 14515/14517 = only the 2 pre-existing
+# [test-flake-hardening-sync] 2026-11-21T10:49Z atdd -> 1 red verified in container (setup_all clamps the shared bucket to 9 tokens, AC2 gets 429 on /sync); test-review skipped (bug run)
+# [test-flake-hardening-sync] 2026-11-21T10:47Z pipeline started (bug run: SyncConcurrentTest 429 on /sync, shared per-IP bucket depleted by a predecessor; measurement in test-flake-hardening-sync-bucket)
+# [test-flake-hardening-bc] 2026-11-20T13:48Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 5fd88286 (bootstrap_completed class: shared seam/row helpers, 3 files fixed, 65-file loop 63 green; full run only 2 pre-existing + 2 untouched load/429 flakes that pass alone)
+# [test-flake-hardening-bc] 2026-11-20T13:48Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-bc] 2026-11-20T13:23Z dev-story → done (cycle 1)
+# [test-flake-hardening-bc] 2026-11-20T13:22Z code-review → 2 MINOR → cycle 1
+# [test-flake-hardening-bc] 2026-11-20T13:21Z ci-gate -> full run on a fresh volume (host load 19.7) 14513/14517: 2 pre-existing + SyncConcurrentTest (429 on /sync, known unisolated module, passes alone 2x) + SyncRejoinFloorBoundDbTest (plan flake under load, passes alone 2x); both untouched
+# [test-flake-hardening-bc] 2026-11-20T12:59Z dev-story -> done: T.install_bootstrap_completed!/0, seam in 3 files, AAD file uses the shared helpers; gate: 4 files 97/97 with the row deleted, 65-file loop 63 green + admin_create_room AC3 (known, other cause) + 1 support file (was 4 failing files)
+# [test-flake-hardening-bc] 2026-11-20T12:48Z measured: of 65 candidates 60 green with the row deleted, 3 fail (admin_token_refresh_test AC1, trace_map_zoom_pan_test 8/8, oauth_admin_clients_test AC6.1); atdd -> 3 regression tests red verified in container, T.without_bootstrap_row!/0 added; test-review skipped (bug run)
+# [test-flake-hardening-bc] 2026-11-20T12:39Z pipeline started (bug run: tests that depend on a stored server_config.bootstrap_completed row; measuring the 65 grep candidates per file with the row deleted before each run)
+# [test-flake-hardening-aad] 2026-11-20T12:38Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 0cfec539 (AdminSecretAadTest AC3 depended on a leaked bootstrap_completed row; seam + regression test; full run on a fresh volume only the 2 pre-existing)
+# [test-flake-hardening-aad] 2026-11-20T12:36Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-aad] 2026-11-20T11:01Z dev-story → done (cycle 1)
+# [test-flake-hardening-aad] 2026-11-20T10:59Z code-review → 3 MINOR → cycle 1
+# [test-flake-hardening-aad] 2026-11-20T10:58Z ci-gate -> full run on a fresh volume 14512/14514 = only the 2 pre-existing
+# [test-flake-hardening-aad] 2026-11-20T10:42Z dev-story -> seam :admin_bootstrap_store in the AC3 describe; gate A: AAD file 15/15 on a pristine DB and 3x with the row removed (was 13/14); writer of the leaked row measured: first run on a pristine DB leaves 10 server_config rows
+# [test-flake-hardening-aad] 2026-11-20T10:31Z root cause PROVEN (AC3 needs a leaked server_config.bootstrap_completed row; fresh DB alone 13/14); atdd -> 1 red verified in container (own-sub mount halts without the row); test-review skipped (bug run)
+# [test-flake-hardening-aad] 2026-11-20T10:10Z pipeline started (bug run: AdminSecretAadTest AC3 on_mount gate halts intermittently; diagnosis first: who changes :admin_secret_at_rest / why decrypt fails)
+# [test-flake-hardening-ets2] 2026-11-20T10:09Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 62194050 (Nebu.Test.Ets.clear_if_present/1, 116 sites in 63 files; full run only the 2 pre-existing)
+# [test-flake-hardening-ets2] 2026-11-20T10:08Z code-review → CLEAN (cycle 0)
+# [test-flake-hardening-ets2] 2026-11-20T10:06Z ci-gate -> gate A 1043/1043, full run 14511/14513 = only the 2 pre-existing (under ambient load of other worktrees)
+# [test-flake-hardening-ets2] 2026-11-20T09:51Z dev-story -> done: Nebu.Test.Ets.clear_if_present/1, 116 sites in 63 files, victim contract regex extended; gate A 1043/1043
+# [test-flake-hardening-ets2] 2026-11-20T09:48Z atdd -> 11 tests (extended pin + helper tests), 8 red verified in container (pin lists 116 sites, clear_if_present missing); test-review skipped (bug run)
+# [test-flake-hardening-ets2] 2026-11-20T09:42Z pipeline started (bug run: clear_if_present/1 for the check-then-delete_all_objects sibling class, 145 lines in 74 files)
+# [test-flake-hardening-ets] 2026-11-20T09:28Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 81a0176a (shared race-free ETS delete helper + pin; 65 files; 4 plan-dependent tests stay open, not reproducible)
+# [test-flake-hardening-ets] 2026-11-20T09:13Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-ets] 2026-11-20T09:13Z dev-story → done (cycle 1)
+# [test-flake-hardening-ets] 2026-11-20T09:10Z code-review → 5 MINOR → cycle 1
+# [test-flake-hardening-ets] 2026-11-20T09:07Z ci-gate -> pin+helper 8/8, 65 touched files 1114/1115 (1 = pre-existing alone-failure), full run 14496/14500: 2 pre-existing + AdminSecretAadTest AC3 + PersonalRoomTest AC2 (untouched modules, pass alone 17/17)
+# [test-flake-hardening-ets] 2026-11-20T08:50Z dev-story -> done: Nebu.Test.Ets helper, 150 check-then-delete forms in 65 files replaced; gate A 1114/1115 (the 1 = AdminCreateRoomTest AC3 fails alone also on HEAD, order-dependent server_name)
+# [test-flake-hardening-ets] 2026-11-20T08:46Z atdd -> 8 tests, 5 red verified in container (helper missing, pin finds the pattern); test-review skipped (bug run, no lint)
+# [test-flake-hardening-ets] 2026-11-20T08:43Z pipeline started (bug run: unguarded :ets.info/:ets.delete in on_exit = TOCTOU, SetRoomStateTest AC9; 53 files)
+# [test-flake-hardening-rw] 2026-11-20T07:25Z commit → 7e47a433 (RefreshWorker deleted legacy test sessions = mid-test 401; fixed test-only; final full run 14485/14492, no M_UNKNOWN_TOKEN; 5 new load-dependent failures recorded as follow-ups)
+# [test-flake-hardening-rw] 2026-11-19T14:44Z security-review skipped (test-only diff, sec_prescan 0 candidates, not-needed); arc42 skipped (no architecture change); waiting for the final full run
+# [test-flake-hardening-rw] 2026-11-19T14:44Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-rw] 2026-11-19T14:43Z dev-story cycle 1 → 3 MINOR addressed (doc-only code delta, follow-ups, audit); gate D 456/456
+# [test-flake-hardening-rw] 2026-11-19T14:41Z code-review → 3 MINOR → cycle 1
+# [test-flake-hardening-rw] 2026-11-19T14:38Z ci-gate → gates A 77/77 (100ms worker), B 330/330, C 98/98; full run: 2 pre-existing + 9 MatrixClientCompat 429 (item 6, fixed), 0 M_UNKNOWN_TOKEN
+# [test-flake-hardening-rw] 2026-11-19T14:18Z dev-story → done (cycle 0)
+# [test-flake-hardening-rw] 2026-11-19T14:15Z atdd → 5 tests, 2 red verified in container (item 1 session deleted by worker, item 4 default inside window)
+# [test-flake-hardening-rw] 2026-11-19T14:12Z pipeline started (bug run: RefreshWorker deletes legacy test sessions -> mid-test 401)
+# [test-flake-hardening-fu] 2026-11-19T09:12Z commit → 9101ddd4 (signed)
+# [test-flake-hardening-fu] 2026-11-19T09:08Z ci-gate-final → 3rd full integration 14482/14486: 2 pre-existing + MatrixSsoTest (500, reused DB volume with 9 stored secrets, fails alone on that volume; fresh-volume runs 1+2 green) + RoomKeysLimitsHttpTest REAL cap (3rd occurrence of the mid-test 401); none of the helper tests failed in full order
+# [test-flake-hardening-fu] 2026-11-19T09:08Z security-review → skipped (test-only, no server/lib; sec_prescan of the parent run: 0 candidates)
+# [test-flake-hardening-fu] 2026-11-19T08:43Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening-fu] 2026-11-19T08:42Z ci-gate → cycle 1 unit 8406/8406 (dev, container); 3rd full integration run follows
+# [test-flake-hardening-fu] 2026-11-19T08:42Z dev-story → done (cycle 1)
+# [test-flake-hardening-fu] 2026-11-19T08:37Z code-review → 3 MINOR → cycle 1
+# [test-flake-hardening-fu] 2026-11-19T08:34Z ci-gate → unit 8406/8406 (dev, container) + targeted integration 106/106 in reproduction order (sweeper first, --seed 0 --max-cases 1); 3rd full integration run follows as final gate
+# [test-flake-hardening-fu] 2026-11-19T08:34Z dev-story → done (cycle 0)
+# [test-flake-hardening-fu] 2026-11-19T08:28Z pipeline started (--bug): run 2 of the full suite 14477/14484: 3 own helper-test failures (lazy ETS table owned by test process dies before on_exit), MediaDownloadStallTest on_exit stop race and MembershipWriteLimitsHttpTest AC3(d) 401 (2nd occurrence of the mid-test 401) are flakes; atdd/test-review folded into dev (repro required first)
+# [test-flake-hardening] 2026-11-19T07:55Z commit → 248f814d (signed)
+# [test-flake-hardening] 2026-11-19T07:53Z arc42-update → skipped (test-only)
+# [test-flake-hardening] 2026-11-19T07:53Z security-review → skipped (sec_prescan 0 candidates, test-only, no server/lib)
+# [test-flake-hardening] 2026-11-19T07:53Z code-review → CLEAN (cycle 1)
+# [test-flake-hardening] 2026-11-19T07:52Z ci-gate → cycle 1 touched 3 test files only; targeted run test/nebu/test_hygiene + media_storage_unreadable_credentials in private stack with --include integration: 23/23; full integration of cycle 0 (14482/14484) still valid for the rest, 6b skipped
+# [test-flake-hardening] 2026-11-19T07:52Z dev-story → done (cycle 1)
+# [test-flake-hardening] 2026-11-19T07:51Z code-review → 3 MINOR → cycle 1
+# [test-flake-hardening] 2026-11-19T07:48Z ci-gate → full integration in private stack nebu_flake 14482/14484, new=0 fixed=11 (RoomTagsTest x10 + RoomKeys cap test no longer failed this run; NOT proof, flake) same=2 (OAuthSigningKeys, OAuthIdpDelegation AC6/D19); ux-gate skipped (no admin lib change)
+# [test-flake-hardening] 2026-11-19T07:32Z dev-story → done (cycle 0)
+# [test-flake-hardening] 2026-11-19T07:28Z test-review → MINOR (0 MAJOR, 8 MINOR)
+# [test-flake-hardening] 2026-11-19T07:25Z atdd → 12 tests in server/test/nebu/test_hygiene (3 files), 9 red / 3 green premise guards (agent ran make test-unit-elixir in container); atdd_verify MAJOR = known no-Gherkin gap; root causes in atdd-rootcauses.md; items 1, 3 (TakeAll/MembershipWrite), 4 (RoomKeysBudget), 7 (SyncRejoinFloor) have no deterministic repro
+# [test-flake-hardening] 2026-11-19T07:15Z classify → ui=false matrix=false infra=false security_review=none (test-only; sec_prescan re-checks); baseline-integration → reused ci-integration.log of secrets-compliance-hardening (server code unchanged since; 13/14468 failed: 2 pre-existing + RoomTagsTest x10 (429 rate limit on /sync) + RoomKeysBudgetHttpTest cap x1)
+# [pending] 2026-11-19T07:14Z pipeline started (--bug): flake-hardening of load-dependent integration tests (test-only)
+# [secrets-compliance-hardening] 2026-11-19T07:12Z commit → 5b6b3233 (signed)
+# [secrets-compliance-hardening] 2026-11-18T17:17Z arc42-update → skipped (bug run, 07-deployment updated by the dev cycle)
+# [secrets-compliance-hardening] 2026-11-18T17:17Z code-review → delta cycle 1: LOW confirmed closed, 1 MINOR (duplicated phrase in follow-ups.md) fixed by the orchestrator; security-review: Kassandra's LOW is the one fixed in cycle 1, not re-run (delta reviewed against her finding)
+# [secrets-compliance-hardening] 2026-11-18T17:15Z ci-gate → unit (fast gate, cycle 1) 8389/8389; orchestrator targeted integration on a fresh DB: test/nebu/admin + test/nebu/secrets + oauth_modules_aad_binding 2419/2419; full integration of cycle 0 still valid for the rest (cycle 1 touched only secrets_live/secrets_access/auth public fns + tests)
+# [secrets-compliance-hardening] 2026-11-18T17:10Z dev-story → done (cycle 1)
+# [secrets-compliance-hardening] 2026-11-18T17:04Z security-review → Kassandra CLEAN with 1 LOW (RT ciphertext in LiveView assigns -> crash report); fixed in dev cycle 1 instead of deferring (No-Sensitive-Data-in-Logs law)
+# [secrets-compliance-hardening] 2026-11-18T17:02Z ci-gate-final → full integration ran on the final code (14455/14468, flakes verified alone); since then only 2 doc lines changed, CHANGELOG doc tests re-run 63/63
+# [secrets-compliance-hardening] 2026-11-18T17:02Z code-review → 1 MINOR (docs only: residual of the socket re-check mis-stated in follow-ups.md/CHANGELOG), fixed by the orchestrator, no dev cycle
+# [secrets-compliance-hardening] 2026-11-18T16:59Z ux-gate → CLEAN
+# [secrets-compliance-hardening] 2026-11-18T16:58Z ci-gate → full integration 14455/14468 (first attempt EXIT=4: scratchpad override overwritten by an agent, stack never up; rerun), new=11 = RoomTagsTest(10)/RoomKeysBudgetHttpTest(1) load flakes (85/85 alone twice, untouched), 2 pre-existing
+# [secrets-compliance-hardening] 2026-11-18T16:33Z dev-story → done (cycle 0)
+# [secrets-compliance-hardening] 2026-11-18T16:19Z test-review → MINOR (0 MAJOR, 8 MINOR)
+# [secrets-compliance-hardening] 2026-11-18T16:16Z atdd → 23 tests, 13 red (assertions only, run in container by the atdd agent), 10 green (item 5 + 2 guards + item 6 behavioural); item 1 revoked-IdP-grant case not testable (socket holds a snapshot)
+# [secrets-compliance-hardening] 2026-11-18T16:08Z pipeline started (--bug, ui=true): compliance LOW 1-3, UX advisories, test MINORs, oauth-aad rollout note + verifier tests
+# [secrets-storage-boot-hardening] 2026-11-18T16:07Z commit → 6560cf8c (signed)
+# [secrets-storage-boot-hardening] 2026-11-18T14:18Z arc42-update → skipped (bug run, ADR-033 section 7 and 08-concepts updated by the dev cycles)
+# [secrets-storage-boot-hardening] 2026-11-18T14:18Z security-review → Kassandra CLEAN
+# [secrets-storage-boot-hardening] 2026-11-18T14:17Z ci-gate-final → integration on final code 14439/14442, new=1 = MembershipWriteLimitsCycle1HttpTest load flake (11/11 alone twice, untouched), 2 pre-existing
+# [secrets-storage-boot-hardening] 2026-11-18T14:01Z code-review → the 1 deferred MINOR (stale 08-concepts.md line now()/clock_timestamp()) fixed by the orchestrator
+# [secrets-storage-boot-hardening] 2026-11-18T14:01Z code-review → 1 MINOR deferred (cycle cap)
+# [secrets-storage-boot-hardening] 2026-11-18T14:00Z ci-gate → unit (fast gate, cycle 1) 8381/8381; dev ran 157/157 integration (9 files, fresh DB); full integration deferred to 6b
+# [secrets-storage-boot-hardening] 2026-11-18T13:56Z dev-story → done (cycle 1)
+# [secrets-storage-boot-hardening] 2026-11-18T13:45Z code-review → 6 MINOR → cycle 1
+# [secrets-storage-boot-hardening] 2026-11-18T13:43Z ci-gate → full integration 14434/14437, new=1 = RateLimitTakeAllTest load flake (13/13 alone twice, untouched), 2 pre-existing; ux-gate skipped (no admin lib change)
+# [secrets-storage-boot-hardening] 2026-11-18T13:26Z baseline-integration → clean-ish log of oauth-modules-aad-binding (2 pre-existing + known load flakes); NOT the compliance log (it carried 8 leak failures)
+# [secrets-storage-boot-hardening] 2026-11-18T13:26Z dev-story → done (cycle 0)
+# [secrets-storage-boot-hardening] 2026-11-18T13:17Z test-review → MINOR (0 MAJOR, 5 MINOR)
+# [secrets-storage-boot-hardening] 2026-11-18T13:15Z atdd → 19 tests, 14 red (assertion failures, run by the atdd agent in a private postgres), 5 green guards; item 4: columns nullable, no migration; conflicting old test storage_credentials_migration_test.exs ~l.130 to rewrite
+# [secrets-storage-boot-hardening] 2026-11-18T13:11Z pipeline started (--bug): boot LOW 1+2, StorageConfig upsert race, null v1 key columns
+# [compliance-admin-login] 2026-11-18T12:33Z commit → 6ea00e86 (signed)
+# [compliance-admin-login] 2026-11-18T12:02Z committed ✓ (ATDD+2 fix cycles+Code MINOR+4 MINOR deferred+Kassandra CLEAN)
+# [compliance-admin-login] 2026-11-18T12:02Z arc42-update → skipped (07-deployment and 11-risks already updated by the dev cycles)
+# [compliance-admin-login] 2026-11-18T12:02Z security-review → Kassandra CLEAN
+# [compliance-admin-login] 2026-11-18T11:59Z ci-gate-final → full integration cycle-1 code 14408/14418 (8 new = leak, fixed); cycle 2 touched only a test file, docs and an e2e feature: verified by ordered fresh-DB run compliance test + storage tests (--seed 0) 55/55 incl. 9 integration; no second full run
+# [compliance-admin-login] 2026-11-18T11:57Z dev-story → done (cycle 2)
+# [compliance-admin-login] 2026-11-18T11:52Z ci-gate-final → 14408/14418 fresh DB, new=8: new test compliance_admin_login_test.exs:887 writes media.storage.* versions into the append-only table, breaking StorageSecretsIntegrationTest (order-dependent) → dev cycle 2 (+2 cheap MINORs: risks row, stray feature file)
+# [compliance-admin-login] 2026-11-18T11:35Z code-review → 4 MINOR deferred (cycle cap)
+# [compliance-admin-login] 2026-11-18T11:32Z ux-gate → CLEAN
+# [compliance-admin-login] 2026-11-18T11:31Z ci-gate → unit (fast gate, cycle 1): 8380/8381, 1 = known MemberSliceGateTest FIFO load flake (12/12 alone); dev ran integration 14389/14418 (29 = stale private DB volume + 2 pre-existing, clean DB: pass); full integration deferred to 6b
+# [compliance-admin-login] 2026-11-18T11:27Z dev-story → done (cycle 1)
+# [compliance-admin-login] 2026-11-18T11:05Z ci-gate → full integration 14384/14418, new=32 (23 SecretsLiveTest helper vs tightened gate, 3 revoke result/audit shape, 6 WarRoomExclusiveScope unique_violation to investigate; 2 pre-existing) → dev cycle 1
+# [compliance-admin-login] 2026-11-18T10:47Z dev-story → done (cycle 0)
+# [compliance-admin-login] 2026-11-18T10:33Z test-review → MINOR (0 MAJOR, 9 MINOR)
+# [compliance-admin-login] 2026-11-18T10:33Z atdd → 28 tests (19 unit red verified in container, 9 integration-tagged not run yet); atdd_verify.py MAJOR is the known summary-parse gap, 3 MINOR no-assertion tests passed to test review
+# [compliance-admin-login] 2026-11-18T10:25Z classify → ui=true security_review=required; baseline-integration → reused final log of oauth-modules-aad-binding (server code unchanged since; 2 pre-existing + 2 known load flakes)
+# [compliance-admin-login] 2026-11-18T10:25Z create-story → 07-compliance-admin-login.md (REQ-2026-002); owner decisions: both claims refused, claim mirrors admin (migration 000067)
+# [pending] 2026-11-18T10:16Z pipeline started (compliance-admin-login follow-up)
+# [oauth-modules-aad-binding] 2026-11-18T10:15Z commit → 19654788 (signed)
+# [oauth-modules-aad-binding] 2026-11-18T09:21Z committed ✓ (ATDD+1 fix cycle+Code MINOR+3 MINOR deferred+Kassandra CLEAN)
+# [oauth-modules-aad-binding] 2026-11-18T09:21Z arc42-update → skipped (only trigger is ADR-033 itself, section 7 already updated by the dev cycle)
+# [oauth-modules-aad-binding] 2026-11-18T09:21Z security-review → Kassandra CLEAN
+# [oauth-modules-aad-binding] 2026-11-18T09:19Z ci-gate-final → integration on final code: 14384/14386?, new=2 = load flakes (StatePredecessorsDbTest AC1(h) EXPLAIN, MemberSliceGateTest FIFO), both pass alone 42/42, unrelated files; 2 pre-existing
+# [oauth-modules-aad-binding] 2026-11-18T09:02Z code-review → 3 MINOR deferred (cycle cap)
+# [oauth-modules-aad-binding] 2026-11-18T09:01Z ci-gate → unit (fast gate, cycle 1) exit 0; focused integration 97/97 by dev; full integration deferred to 6b
+# [oauth-modules-aad-binding] 2026-11-18T08:57Z dev-story → done (cycle 1)
+# [oauth-modules-aad-binding] 2026-11-18T08:51Z ci-gate → full integration 14382/14386, new=2 (old verbatim-copy tests vs AC3 re-seal; 2 pre-existing) → dev cycle 1
+# [oauth-modules-aad-binding] 2026-11-18T08:33Z dev-story → done (cycle 0)
+# [oauth-modules-aad-binding] 2026-11-18T08:18Z test-review → MINOR (0 MAJOR, 5 MINOR)
+# [oauth-modules-aad-binding] 2026-11-18T08:17Z atdd → 13 tests, 13 red (assertion failures, verified in container by log; atdd_verify.py reported MAJOR only because it cannot parse the 'Result: 0/13 passed' summary of the make target)
+# [oauth-modules-aad-binding] 2026-11-18T08:10Z baseline-integration → reused final log of secrets-followups-hardening (only state/commit-msg files changed since 4fcd2de4)
+# [oauth-modules-aad-binding] 2026-11-18T08:09Z classify → matrix=false ui=false infra=false security_review=required; story ACs 3+4 corrected against code (OAuth sessions are matrix_sessions rows; idp_rt_enc chain consent→code→session)
+# [oauth-modules-aad-binding] 2026-11-18T08:09Z create-story → 06-oauth-modules-aad-binding.md (REQ-2026-001)
+# [pending] 2026-11-18T08:07Z pipeline started (oauth-modules-aad-binding follow-up)
+# [secrets-followups-hardening] 2026-11-18T08:03Z commit → 4fcd2de4 (signed)
+# [secrets-followups-hardening] 2026-11-17T15:46Z arc42-update → skipped (hardening bug run, ADR-033 section 7 updated by the dev cycle)
+# [secrets-followups-hardening] 2026-11-17T15:46Z security-review → Kassandra CLEAN
+# [secrets-followups-hardening] 2026-11-17T15:44Z ci-gate-final → integration on final code: 14371/14373, new=0 vs baseline (2 pre-existing)
+# [secrets-followups-hardening] 2026-11-17T15:19Z code-review → CLEAN (cycle 1)
+# [secrets-followups-hardening] 2026-11-17T15:18Z ci-gate → unit/touched dirs (fast gate, cycle 1): 4394/4395, 1 = known OidcPlugTest F-1 order flake; full integration deferred to 6b
+# [secrets-followups-hardening] 2026-11-17T15:15Z dev-story → done (cycle 1)
+# [secrets-followups-hardening] 2026-11-17T15:13Z code-review → 6 MINOR → cycle 1
+# [secrets-followups-hardening] 2026-11-17T15:10Z ci-gate → full integration 14368/14371 (new=1 = test bug, fixed; touched files re-run 530/530); ux-gate skipped (no admin lib change)
+# [secrets-followups-hardening] 2026-11-17T14:49Z dev-story → done (cycle 0)
+# [secrets-followups-hardening] 2026-11-17T14:46Z test-review → MINOR (0 MAJOR, 7 MINOR)
+# [secrets-followups-hardening] 2026-11-17T14:44Z atdd → 28 tests, 18 red (verified in container), 10 green guards
+# [secrets-followups-hardening] 2026-11-17T14:40Z baseline-integration → reused log of secret-fingerprint-hmac (server code unchanged since: config.exs comment only; 14351 tests, 18 pre-existing failures)
+# [secrets-followups-hardening] 2026-11-17T14:40Z pipeline started (bug run, 4 hardening follow-ups)
+# [secret-fingerprint-hmac] 2026-11-16T12:37Z committed ✓ (bug run: ATDD+test-review 5 MINOR+1 fix cycle+Code CLEAN+Kassandra CLEAN; prescan MAJOR (migration comment) accepted by owner)
+# [secret-fingerprint-hmac] 2026-11-16T12:35Z arc42-update -> skipped: the only affected arc42 section (08-concepts, fingerprint bullet) was already updated in dev cycle 1 and ADR-033 by the fix itself
+# [secret-fingerprint-hmac] 2026-11-16T12:35Z security-review → Kassandra CLEAN
+# [secret-fingerprint-hmac] 2026-11-16T12:33Z ci-gate-final -> integration on final code (2nd run after a disk-full abort of the 1st): 14351 tests, 18 failures = 2 baseline (OAuthSigningKeys, OAuthIdpDelegation) + WarRoomExclusiveScope (known baseline family) + 15 load/order flakes in Matrix concurrency/limit tests (room_keys, to_device, power_levels, event_size, membership limits, create_room, oauth_revoke_lock); all 268 tests of those files pass alone with --include integration; none touch secrets/fingerprint; new=0 caused by this run
+# [secret-fingerprint-hmac] 2026-11-16T10:15Z code-review → CLEAN (cycle 1)
+# [secret-fingerprint-hmac] 2026-11-16T10:14Z ci-gate (fast, cycle 1) -> unit 8328/8328 + container run test/nebu/{secrets,media,admin,web} with integration: 4366 tests, 1 failure = OidcPlugTest denylist F-1 (known, fails in this subset also on HEAD); full integration deferred to 6b
+# [secret-fingerprint-hmac] 2026-11-16T10:11Z dev-story → done (cycle 1)
+# [secret-fingerprint-hmac] 2026-11-16T10:05Z code-review → 3 MINOR → cycle 1
+# [secret-fingerprint-hmac] 2026-11-16T10:03Z review-prescan MAJOR (comment-only edit of unreleased migration 000065) accepted by owner: 000065 is not on main/in a release; full LLM review still runs
+# [secret-fingerprint-hmac] 2026-11-16T10:01Z ux-gate -> skipped (no UI, no admin files staged)
+# [secret-fingerprint-hmac] 2026-11-16T10:01Z ci-gate -> full integration 14350 tests, 3 failures = 2 baseline + MediaStorageUnreadableCredentialsTest (async log-capture flake: unrelated ensure_personal_room warning leaked into the captured log; passes alone, test/nebu/secrets + that file 453 tests 0 failures with --include integration); new=0 caused by story
+# [secret-fingerprint-hmac] 2026-11-16T09:44Z dev-story → done (cycle 0)
+# [secret-fingerprint-hmac] 2026-11-16T09:38Z test-review → MINOR (0 MAJOR, 5 MINOR)
+# [secret-fingerprint-hmac] 2026-11-16T09:37Z atdd -> 30 tests in fingerprint_hmac_test.exs (+2 existing test files adjusted); container run with migrated DB: 19 red, 11 pass pre-impl (regression guards / format) - judged in test-review
+# [secret-fingerprint-hmac] 2026-11-16T09:33Z baseline-integration -> reused story-05 baseline (code unchanged since: only docs + deploy variables); 2 baseline failures: OAuthSigningKeys, OAuthIdpDelegation AC6/D19
+# [secret-fingerprint-hmac] 2026-11-16T09:33Z pipeline started (bug run, SEC Gate 2 MEDIUM #1 fingerprint HMAC; owner decision 2026-11-16)
+# [secrets-module] 2026-11-16T09:16Z epic-security → CLEAN
+# [secretbox-aad-adoption] 2026-11-16T09:12Z committed ✓ (ATDD+2 fix cycles+Code MINOR+1 MINOR deferred+Kassandra CLEAN)
+# [secretbox-aad-adoption] 2026-11-16T09:10Z security-review → Kassandra CLEAN
+# [secretbox-aad-adoption] 2026-11-16T09:09Z ci-gate-final -> integration on final code: 14320 tests, 3 failures = 2 baseline (OAuthSigningKeys, OAuthIdpDelegation AC6/D19) + SyncRejoinFloorBoundDbTest (known planner flake, passes alone); new=0
+# [secretbox-aad-adoption] 2026-11-16T08:53Z note: OidcPlugTest 'token denylist (F-1)' fails when the file runs alone, also on unmodified HEAD (pre-existing order dependency, not this story); passes in the full run
+# [secretbox-aad-adoption] 2026-11-16T08:52Z code-review → 1 MINOR deferred (cycle cap)
+# [secretbox-aad-adoption] 2026-11-16T08:49Z dev-story → done (cycle 2)
+# [secretbox-aad-adoption] 2026-11-16T08:43Z code-review cycle 1 -> 1 MAJOR (AC7 PREVIOUS_FILE comma split regression) + 3 MINOR; owner decided comma+newline for _FILE too -> fix cycle 2
+# [secretbox-aad-adoption] 2026-11-16T08:39Z ux-gate → CLEAN
+# [secretbox-aad-adoption] 2026-11-16T08:39Z ci-gate -> unit 8300/8300 + focused container run with integration tag 748 tests 0 failures (fast gate cycle 1; full integration deferred to 6b)
+# [secretbox-aad-adoption] 2026-11-16T08:39Z dev-story → done (cycle 1)
+# [secretbox-aad-adoption] 2026-11-16T08:23Z ci-gate cycle 0 -> full integration 14317 tests, 6 failures: 2 baseline + 000060 migration test flake (passes alone) + 3 old tests asserting AAD-less matrix_sessions refresh-token storage (login_refresh_test, refresh_semantics_test x2) -> fix cycle 1
+# [secretbox-aad-adoption] 2026-11-16T08:06Z dev-story → done (cycle 0)
+# [secretbox-aad-adoption] 2026-11-16T07:57Z test-review → MINOR (0 MAJOR, 5 MINOR)
+# [secretbox-aad-adoption] 2026-11-16T07:54Z atdd -> 58 tests in 5 files (tea mode, story has no Gherkin); container run 55 red, 3 pass pre-impl; owner decision: OAuth modules allowlisted in AC1 scan, follow-up story logged
+# [secretbox-aad-adoption] 2026-11-16T07:33Z baseline-integration -> reused story-04 final full run (14257 tests, 2 baseline failures: OAuthSigningKeys, OAuthIdpDelegation AC6/D19; only a focused Kassandra-LOW fix followed it before commit c4b6c565); no fresh docker run
+# [secretbox-aad-adoption] 2026-11-16T07:32Z pipeline started (story pre-existing, ready-for-dev); classify done
+# [media-storage-consumes-secrets] 2026-11-15T11:49Z committed ✓ (ATDD+test-review 1 MAJOR fixed+2 fix cycles+Code MINOR+1 MINOR deferred+Kassandra CLEAN)
+# [media-storage-consumes-secrets] 2026-11-15T11:49Z arc42 -> sections 05, 08, 11 updated
+# [media-storage-consumes-secrets] 2026-11-15T11:47Z security-review → Kassandra CLEAN
+# [media-storage-consumes-secrets] 2026-11-15T11:47Z cycle 2 (Kassandra LOW 1 fix, env_target?) -> focused media+secrets+admin 1659 tests 0 failures; final full run before it: 14257 tests, 2 baseline failures
+# [media-storage-consumes-secrets] 2026-11-15T11:24Z code-review → 1 MINOR deferred (cycle cap)
+# [media-storage-consumes-secrets] 2026-11-15T11:22Z dev-story → done (cycle 1)
+# [media-storage-consumes-secrets] 2026-11-15T11:14Z code-review -> 1 MAJOR (late import bypasses AC9) + 6 MINOR -> fix cycle 1
+# [media-storage-consumes-secrets] 2026-11-15T11:09Z ux-gate → CLEAN
+# [media-storage-consumes-secrets] 2026-11-15T11:08Z dev-story cycle 0 + ci-gate -> full run 14251 tests: audit-repo leak from isolate!/setup order found+fixed (2 tests); remaining 13 = 2 baseline (OAuthSigningKeys, OAuthIdpDelegation AC6/D19) + order-dependent/flaky unrelated (TraceMapZoomPanTest needs bootstrap_completed, fails alone; SpaceHierarchy 429, SyncRejoinFloor planner: pass alone); StorageConfigTest M1 now green
+# [media-storage-consumes-secrets] 2026-11-15T10:07Z test-review -> 1 MAJOR (Release.migrate wiring) fixed in tests: import = boot task after Nebu.Repo; 126 tests, 120 red in container
+# [media-storage-consumes-secrets] 2026-11-15T09:59Z atdd (tea) -> ~118 tests in 11 files + e2e feature, container run: 113 red, 5 green; red reasons = missing behaviour (unregistered secret, missing module/column/created_at, legacy env names)
+# [media-storage-consumes-secrets] 2026-11-14T20:33Z baseline-integration -> reused full run of reveal-non-utf8 (same code as HEAD; 4 failures: StorageConfigTest M1, OAuthSigningKeys, OAuthIdpDelegation AC6/D19, MediaDownloadStallTest flake)
+# [media-storage-consumes-secrets] 2026-11-14T20:32Z create-story -> existing docs/stories/secrets-module/04-media-storage-consumes-secrets.md
+# [reveal-non-utf8] 2026-11-14T20:32Z committed (bug run, signed)
+# [reveal-non-utf8] 2026-11-14T17:57Z arc42 -> skipped (no architecture-relevant paths)
+# [reveal-non-utf8] 2026-11-14T17:56Z security-review → Kassandra CLEAN
+# [reveal-non-utf8] 2026-11-14T17:54Z cycle 1 (doc-only) checked by coordinator: diff reviewed, both MINORs resolved, focused 447 tests 0 failures; delta LLM review skipped (comments/docs only)
+# [reveal-non-utf8] 2026-11-14T17:54Z dev-story → done (cycle 1)
+# [reveal-non-utf8] 2026-11-14T17:53Z code-review → 2 MINOR → cycle 1
+# [reveal-non-utf8] 2026-11-14T17:52Z ux-gate → CLEAN
+# [reveal-non-utf8] 2026-11-14T17:52Z ci-gate -> full 14195 tests, 4 failures: 3 baseline (StorageConfigTest M1, OAuthSigningKeys, OAuthIdpDelegation AC6/D19) + MediaDownloadStallTest on_exit GenServer.stop race (flaky, a different test of that file fails on rerun; unrelated); new tests green
+# [reveal-non-utf8] 2026-11-14T17:31Z dev-story -> DONE (cycle 0, reveal/2 UTF-8 check + live notice; not executed by agent)
+# [reveal-non-utf8] 2026-11-14T17:30Z test-review → MINOR (0 MAJOR, 2 MINOR)
+# [reveal-non-utf8] 2026-11-14T17:29Z atdd -> 9 tests, 5 red (verified in container, right reason), 4 regression guards green
+# [reveal-non-utf8] 2026-11-14T17:25Z pipeline started (bug: Kassandra MEDIUM, non-UTF-8 reveal leaks plaintext into crash log)
+# [secrets-admin-ui] 2026-11-13T12:34Z committed ✓ (ATDD+test-review 2 MAJOR fixed+1 fix cycle+Code MINOR+1 MINOR deferred+UX 3 violation(s) fixed+Kassandra CLEAN)
+# [secrets-admin-ui] 2026-11-13T12:34Z arc42-update -> done (05, 07, 08, 11)
+# [secrets-admin-ui] 2026-11-13T12:32Z security-review → Kassandra CLEAN
+# [secrets-admin-ui] 2026-11-13T12:29Z ci-gate-final -> integration 14185 tests, 3 failures all pre-existing (new=0), unit 8204/8205 (StorageConfigTest M1 baseline); 'redefining @doc' warning in secrets_access.ex does not fail the gate (deferred MINOR)
+# [secrets-admin-ui] 2026-11-13T12:08Z code-review → 1 MINOR deferred (cycle cap)
+# [secrets-admin-ui] 2026-11-13T12:07Z dev-story → done (cycle 1)
+# [secrets-admin-ui] 2026-11-13T11:57Z code-review → 3 MINOR → cycle 1
+# [secrets-admin-ui] 2026-11-13T11:55Z ux-gate -> 3 violations (modal trap, focus return, Hide focus) fixed by dev, re-review CLEAN (JS only markup/code-read verified, not in browser); integration marked stale (code changed after full gate)
+# [secrets-admin-ui] 2026-11-13T11:55Z ux-gate → CLEAN
+# [secrets-admin-ui] 2026-11-13T11:46Z ci-gate -> integration 14178 tests, 3 failures = all pre-existing (new=0, 9 baseline failures fixed incl. erasure guard), unit 8204/8205 (StorageConfigTest M1 baseline); cycle-0 CI first run had 15 new (flash read from conn.private, shared test.alpha.exact name, invalid e2e.secrets_ui registry name) fixed by dev; run in private compose project nebuci (down -v) because volume nebu_postgres_data held old secret versions and volume rm was denied
+# [secrets-admin-ui] 2026-11-13T11:00Z dev-story → done (cycle 0)
+# [secrets-admin-ui] 2026-11-13T08:04Z test-review -> 2 MAJOR + 2 MINOR (vacuous no-leak/negative tests) FIXED by atdd agent (not 'continue anyway'); also fixed stray end (syntax error) + live/1 helper; verified in container: 57 tests, 56 red for the right reason (404 routes missing), 1 green = filter_parameters regression
+# [secrets-admin-ui] 2026-11-13T08:00Z atdd -> 57 ExUnit tests (2 files, compile warning-free, 52 red, 5 green pre-impl: 4 vacuous negatives on missing route) + 7 e2e scenarios (tea mode, story has no Gherkin; atdd_verify MAJOR = script cannot parse story)
+# [secrets-admin-ui] 2026-11-13T07:50Z baseline-integration -> FAILING (pre-existing): 14120 tests, 12 failures (OAuth idp-delegation/signing-keys SecretBox-env, StorageConfig, WarRoomExclusiveScope, LogStore family); 2 were rebase fallout (UserDeletionSchemaGuard: secret_versions) fixed in f0eb41f5; docker needs COMPOSE_FILE override minio 19000/19001 + make setup first
+# [secrets-admin-ui] 2026-11-12T08:45Z pipeline started (create-story skipped, story exists)
+# [secrets-foundation] 2026-10-16T19:50Z security-review -> Kassandra CLEAN-with-advisories (0 CRITICAL/HIGH, 1 MEDIUM fingerprint oracle, 5 LOW, 7 INFO); arc42 updated (05,07,08); committed (ATDD+Code CLEAN 3 cycles MINOR-only+Kassandra advisories)
+# [secrets-foundation] 2026-10-16T19:33Z code-review c2 -> CLEAN (0 MAJOR; 1 doc-only MINOR fixed inline); 3 cycles total, MINOR-only
+# [secrets-foundation] 2026-10-16T19:23Z dev-story c2 done (test-support move + docs); verified: unit 2773/0, focused secrets+compliance+grants integration 497/0
+# [secrets-foundation] 2026-10-16T19:10Z code-review c1 -> 0 MAJOR, 2 MINOR (test helper placement, docs drift), 4 INFO -> dev-story cycle 2 (test-support move + docs only)
+# [secrets-foundation] 2026-10-16T19:00Z ci-gate c1 -> unit 2773/0; integration 3728 tests 38 failures, 0 in Nebu.Secrets; non-baseline-named failures = LogsLive/LogStore family, reproduced IDENTICALLY (68 tests/22 failures) on pristine pre-story HEAD with fresh DB (bootstrap-state order dependence, unrelated); earlier MatrixMutualRooms 429 flakes pass in isolation
+# [secrets-foundation] 2026-10-16T18:51Z dev-story -> done (cycle 1): 5 MINOR fixed; focused unit 402/0, focused integration 372/0
+# [secrets-foundation] 2026-10-16T18:41Z code-review c0 -> 0 MAJOR, 5 MINOR, 11 INFO -> dev-story cycle 1
+# [secrets-foundation] 2026-10-16T18:30Z ci-gate c0 -> unit 2762/0; integration 3718 tests 24 failures = baseline class (17) + env-flaky (MatrixMutualRooms 429 x6 pass in isolation, MediaScanWorkerTest on_exit GenServer.stop race); first attempt aborted: docker VM disk full (pruned stale build cache), run in isolated compose project nebu-secrets-it; ux-gate skipped (no UI)
+# [secrets-foundation] 2026-10-16T17:41Z dev-story -> done (cycle 0): focused unit 391/0, focused integration 362/0 (isolated compose project)
+# [secrets-foundation] 2026-10-16T17:11Z test-review -> CLEAN (0 MAJOR, 10 MINOR, 10 INFO)
+# [secrets-foundation] 2026-10-16T17:00Z atdd -> 275 failing unit tests (12 unit files) + 96 integration tests (5 files, compile-checked only)
+# [secrets-foundation] 2026-10-16T16:32Z baseline-integration -> FAILING (pre-existing): 3344 tests, 29 failures (rooms fallback/logs/sso/admin-oidc/sync; none Secrets), see baseline-failures.txt
+# [secrets-foundation] 2026-10-16T16:15Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix); pipeline started (create-story skipped, story exists)
+# [secretbox-v2] 2026-10-16T12:15Z committed 26e5e53c (ATDD+Code CLEAN 3 cycles, 2 MAJOR owner-resolved, Kassandra CLEAN 1 MEDIUM advisory)
+# [secretbox-v2] 2026-10-16T12:02Z ci-gate -> unit 2484/0; integration 3344 tests 35 failures: baseline set + env-flaky sync tests (pass on rerun) + LogStore.RetentionTest DEBUG-cap (sibling of baseline INFO-cap failure, unrelated); code-review cycle 3 docs-only done
+# [secretbox-v2] 2026-10-16T09:40Z code-review cycle2 -> 0 MAJOR, 1 MINOR (runbook _FILE precedence), 3 INFO; ci-gate BLOCKED integration OOM 137 x2 after memory freed
+# [secretbox-v2] ci-gate resumed after memory freed (owner)
+# [secretbox-v2] 2026-10-16T09:09Z dev-story cycle 2 (docs) done; ci-gate BLOCKED: integration killed 137 x5 (env)
+# [secretbox-v2] 2026-10-16T09:02Z code-review cycle1 -> 0 MAJOR, 4 MINOR (docs accuracy), 6 INFO -> dev-story cycle 2; ci integration killed 137 (OOM, RegressionSyncLoadTest) x4 in c1
+# [secretbox-v2] 2026-10-16T08:39Z dev-story -> done (cycle 1)
+# [secretbox-v2] 2026-10-16T08:29Z code-review MAJOR resolved by owner (1:delegate BootstrapLive to SecretBox, 2:accept risk + release note) -> dev-story cycle 1
+# [secretbox-v2] 2026-10-16T08:22Z code-review -> 2 MAJOR, 6 MINOR BLOCKED (user decision)
+# [secretbox-v2] 2026-10-16T08:11Z ux-gate -> skipped (no UI)
+# [secretbox-v2] 2026-10-16T08:11Z ci-gate -> redeploy ok; unit 2473 pass 0 fail; integration 3333 tests 28 failures = baseline set (2 flaky swaps in unrelated TemporaryCaptureManager/MatrixClientCompat); first integration attempt killed 137 env, rerun ok
+# [secretbox-v2] 2026-10-16T07:50Z dev-story -> done (cycle 0)
+# [secretbox-v2] 2026-10-16T07:40Z test-review -> CLEAN (0 MAJOR, 6 MINOR, 6 INFO)
+# [secretbox-v2] 2026-10-16T07:30Z atdd -> 67 failing tests (92 total, 2 files)
+# [secretbox-v2] 2026-10-16T07:20Z baseline-integration -> FAILING (pre-existing): 3223 tests, 28 failures (rooms/logs/sso/admin-oidc; none SecretBox), see baseline-failures.txt
+# [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+# [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+story: null
+current_step: null
+completed: []
+cycle_count: 0
+blocked_reason: null
+last_updated: "2026-11-23T09:33Z"

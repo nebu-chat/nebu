@@ -11,9 +11,10 @@ defmodule Nebu.Matrix.Room.SyncRejoinFloorBoundDbTest do
   In ONE rolled-back privileged transaction the skew of a full test run is rebuilt (many small rooms, one large room whose rows share ONE timestamp, so the
   real `events_room_id_ts_idx` stays small). The floor statement of the real call (the statement text is captured from the repo telemetry and cut down
   to `SELECT ts FROM rj_floor`) reads at most 64 rows of `events` in the STALE-statistics regime (the room is unknown to the statistics) in the custom and in the generic plan mode, and with
-  index-only scans or bitmap scans switched off; after a fresh `ANALYZE` it reads at most the rows of the room (the known residual, below). The rows are counted by the transaction's own
+  index-only scans or bitmap scans switched off; after a fresh `ANALYZE` it reads at most 250 rows (target 64; a full-room read of 500 is RED, the former residual, below). The rows are counted by the transaction's own
   statistics counters (`seq_tup_read + idx_tup_fetch`: heap rows fetched, i.e. rows that are not all-visible yet fall back to a heap fetch and are counted).
-  KNOWN RESIDUAL (accepted by the owner; the fresh-statistics rows of this test only assert "at most the room's rows"): on a CHURNED table (most pages not all-visible, so the
+  KNOWN RESIDUAL (it used to be accepted by the owner, the fresh-statistics branch only asserted "at most the room's rows"; since 2026-11-21 it is RED in the `:perf` chunk:
+  target 64, hard limit 250, a full-room read of 500 fails by the owner's decision): on a CHURNED table (most pages not all-visible, so the
   covering index costs like a plain index) with a fresh `ANALYZE` and the inflated global `room_pos` estimate, the planner can still choose a room-only bitmap scan: 500 rows read once
   per floor (targeted suites, seed 1), the behaviour before migration 000063; also measured with an additional, even smaller `room_id`-only index and index-only scans switched off.
   The migration makes the floor an index-only scan, it does not make the planner unable to pick another path. Removing the planner choice (a per-room floor structure) is a possible later story.
@@ -117,7 +118,9 @@ defmodule Nebu.Matrix.Room.SyncRejoinFloorBoundDbTest do
   @planner_switches ~w(enable_bitmapscan enable_indexscan enable_indexonlyscan)
 
   @tag ac: "the-bound-test-is-green-deterministically"
-  test "the floor reads at most 64 rows with stale statistics (and at most the room with fresh ones: known residual), in both plan modes and three planner regimes" do
+  @tag skip: Nebu.Test.PerfLimits.skip_unless_perf_run()
+  @tag :perf
+  test "the floor reads at most 64 rows with stale statistics (and at most 250 with fresh ones, never the whole room of 500), in both plan modes and three planner regimes" do
     floor_sql = floor_statement!()
 
     measure = fn ->
@@ -157,14 +160,17 @@ defmodule Nebu.Matrix.Room.SyncRejoinFloorBoundDbTest do
       case stats do
         # STRICT where the covering index is stable: the room is unknown to the statistics (the skew of a full run), in every plan mode and planner regime
         "stale" ->
-          assert rows <= 64, "#{label}: the floor read #{rows} rows of events (the window has 7 events; a read of the whole #{@big_rows}-row room would be #{@big_rows})"
+          # two-level limit (bugfix test-flake-hardening-perf): healthy = the 7 events of the window (+ a few index probes), target 16; HARD limit 64 = the old absolute bound (a read of the whole room is @big_rows)
+          Nebu.Test.PerfLimits.assert_rows!(rows, [target: 16, limit: 64, hidden: @big_rows], label)
 
-        # KNOWN RESIDUAL (accepted by the owner, bugfix sync-rejoin-floor-window-point-lookups): with a fresh ANALYZE on a CHURNED table (most pages not all-visible, so the covering index
+        # KNOWN RESIDUAL (documented, bugfix sync-rejoin-floor-window-point-lookups): with a fresh ANALYZE on a CHURNED table (most pages not all-visible, so the covering index
         # costs like a plain index) and the inflated global room_pos estimate, the planner can still pick a room-only bitmap scan of the whole room: ONE read of the room per floor, the
-        # behaviour before migration 000063 (measured: 500 rows, targeted suites, seed 1). Only "at most the room's rows" is asserted here; the removal of the planner choice is a possible
-        # later story (a per-room floor structure).
+        # behaviour before migration 000063 (measured: 500 rows, targeted suites, seed 1). By the owner's decision of 2026-11-21 this residual is now a RED in the :perf chunk (it was
+        # an accepted pass up to the whole room); the removal of the planner choice itself is a possible later story (a per-room floor structure).
         "fresh" ->
-          assert rows <= @big_rows, "#{label}: the floor read #{rows} rows of events (more than the #{@big_rows} rows of the room)"
+          # two-level limit: target 64 = the healthy value (measured <= 64 in the isolated perf runs, exp-perf-summary.txt); HARD limit 250 = ~4x the healthy value, far below the
+          # whole room (@big_rows = 500): a full-room scan is RED. A read between 64 and 250 passes and prints the [perf] warning.
+          Nebu.Test.PerfLimits.assert_rows!(rows, [target: 64, limit: 250, hidden: @big_rows], label)
       end
     end
 

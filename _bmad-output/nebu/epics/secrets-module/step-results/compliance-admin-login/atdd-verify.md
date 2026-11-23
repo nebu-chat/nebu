@@ -1,0 +1,5 @@
+# atdd-verify — compliance-admin-login: 5 scenarios, 28 ExUnit tests (0 placeholders), 1 feature files; rc=2 tests=None failures=None log=/Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat/.claude/worktrees/feature-secrets-module/.claude/test-logs/atdd-verify.log
+MINOR | server/test/nebu/admin/compliance_admin_login_test.exs:591 | test without any assertion: "the path must be a dot-path of non-empty segments of bounded" | assert the observable outcome of the Then step
+MINOR | server/test/nebu/admin/compliance_admin_login_test.exs:600 | test without any assertion: "a universal value of the admin form is refused on the value " | assert the observable outcome of the Then step
+MINOR | server/test/nebu/admin/compliance_admin_login_test.exs:626 | test without any assertion: "an undecidable check is a refusal: a sign-in token with more" | assert the observable outcome of the Then step
+MAJOR | run | no ExUnit summary — test run failed before executing tests | see /Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat/.claude/worktrees/feature-secrets-module/.claude/test-logs/atdd-verify.log

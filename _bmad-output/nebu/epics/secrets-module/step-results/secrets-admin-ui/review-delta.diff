@@ -1,0 +1,245 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 6702da04..075c2b4d 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-13
++# [secrets-admin-ui] 2026-11-13T11:57Z code-review → 3 MINOR → cycle 1
+ # [secrets-admin-ui] 2026-11-13T11:55Z ux-gate -> 3 violations (modal trap, focus return, Hide focus) fixed by dev, re-review CLEAN (JS only markup/code-read verified, not in browser); integration marked stale (code changed after full gate)
+ # [secrets-admin-ui] 2026-11-13T11:55Z ux-gate → CLEAN
+ # [secrets-admin-ui] 2026-11-13T11:46Z ci-gate -> integration 14178 tests, 3 failures = all pre-existing (new=0, 9 baseline failures fixed incl. erasure guard), unit 8204/8205 (StorageConfigTest M1 baseline); cycle-0 CI first run had 15 new (flash read from conn.private, shared test.alpha.exact name, invalid e2e.secrets_ui registry name) fixed by dev; run in private compose project nebuci (down -v) because volume nebu_postgres_data held old secret versions and volume rm was denied
+@@ -39,13 +40,13 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "secrets-admin-ui"
+-current_step: "code-review"
++current_step: "dev-story"
+ completed:
+   - baseline-integration
+   - atdd
+   - test-review
+   - dev-story
+   - ci-gate
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-13T11:55Z"
++last_updated: "2026-11-13T11:57Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/secrets-admin-ui/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-admin-ui/reviewed-tree.txt
+new file mode 100644
+index 00000000..e66eb701
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/secrets-admin-ui/reviewed-tree.txt
+@@ -0,0 +1 @@
++28a8e599e859083dde9e5c5a7338c251206c308f
+diff --git a/server/config/config.exs b/server/config/config.exs
+index 1b402af1..ab7b21ff 100644
+--- a/server/config/config.exs
++++ b/server/config/config.exs
+@@ -279,4 +279,9 @@ config :nebu, :media_archive,
+   released_archive_after_days: nil,
+   archive_delete_from_primary: false
+ 
++# secrets-admin-ui e2e only: NEBU_E2E_SECRETS_DECLARATIONS=true (build arg of server/Dockerfile, set by the dev/e2e
++# docker-compose.yml) compiles the two e2e demo secrets into Nebu.Secrets.Registry. Read here and consumed through
++# Application.compile_env/3 so Mix tracks the switch and recompiles on a change. Never true for a production image.
++config :nebu, :secrets_e2e_declarations, System.get_env("NEBU_E2E_SECRETS_DECLARATIONS") == "true"
++
+ import_config "#{config_env()}.exs"
+diff --git a/server/lib/nebu/admin/router.ex b/server/lib/nebu/admin/router.ex
+index 2a9a445d..31012934 100644
+--- a/server/lib/nebu/admin/router.ex
++++ b/server/lib/nebu/admin/router.ex
+@@ -365,7 +365,8 @@ defmodule Nebu.Admin.Router do
+     scope "/" do
+       pipe_through :secrets_compliance
+ 
+-      live_session :admin_secrets_history, on_mount: {Nebu.Admin.SecretsAccess, :require_secrets_role} do
++      live_session :admin_secrets_history,
++        on_mount: [{Nebu.Admin.SecretsAccess, :require_secrets_role}, {Nebu.Admin.SecretsAccess, :require_compliance}] do
+         live "/secrets/:name/history", SecretsLive, :history
+       end
+     end
+diff --git a/server/lib/nebu/admin/secrets_access.ex b/server/lib/nebu/admin/secrets_access.ex
+index c52a8b11..b2154343 100644
+--- a/server/lib/nebu/admin/secrets_access.ex
++++ b/server/lib/nebu/admin/secrets_access.ex
+@@ -7,7 +7,7 @@ defmodule Nebu.Admin.SecretsAccess do
+   revoke and reveal controls. The roles are read from the signed admin session only, never from a request
+   parameter:
+ 
+-    * `admin?/1`      - the admin-group session (`"admin" => true`) or `"role" == "admin"`; may SET a value
++    * `admin?/1`      - the admin-group session (`"admin" => true`); may SET a value
+     * `compliance?/1` - `"role" == "compliance"`; may view the history, revoke and (flag permitting) reveal
+ 
+   Three enforcement points, none of which relies on hidden buttons:
+@@ -49,10 +49,12 @@ defmodule Nebu.Admin.SecretsAccess do
+   @spec allowed?(term()) :: boolean()
+   def allowed?(user), do: admin?(user) or compliance?(user)
+ 
+-  @doc "True for an admin session (may set a value)."
++  @doc """
++  True for an admin session (may set a value): the admin-group flag of the signed session. The SAME predicate is
++  used by the HTTP plug gate, the controller and the LiveView `on_mount` hook, so they cannot disagree.
++  """
+   @spec admin?(term()) :: boolean()
+   def admin?(%{"admin" => true}), do: true
+-  def admin?(%{"role" => "admin"}), do: true
+   def admin?(_), do: false
+ 
+   @doc "True for a compliance session (may view the history and revoke)."
+@@ -84,14 +86,16 @@ defmodule Nebu.Admin.SecretsAccess do
+   """
+   def on_mount(:require_secrets_role, params, session, socket) do
+     case session["current_user"] do
+-      %{"admin" => true} ->
+-        Auth.on_mount(:require_admin, params, session, socket)
+-
+       %{} = user ->
+-        if compliance?(user) and session_live?(user) do
+-          {:cont, Phoenix.Component.assign(socket, current_user: user, bootstrap_completed: Auth.bootstrap_completed?())}
+-        else
+-          {:halt, Phoenix.LiveView.redirect(socket, to: "/admin/login")}
++        cond do
++          admin?(user) ->
++            Auth.on_mount(:require_admin, params, session, socket)
++
++          compliance?(user) and session_live?(user) ->
++            {:cont, Phoenix.Component.assign(socket, current_user: user, bootstrap_completed: Auth.bootstrap_completed?())}
++
++          true ->
++            {:halt, Phoenix.LiveView.redirect(socket, to: "/admin/login")}
+         end
+ 
+       _ ->
+@@ -99,6 +103,26 @@ defmodule Nebu.Admin.SecretsAccess do
+     end
+   end
+ 
++  @doc """
++  `{Nebu.Admin.SecretsAccess, :require_compliance}`: the history page is compliance-only at the WebSocket mount too
++  (the HTTP pipeline `:secrets_compliance` is not the only guard). Runs after `:require_secrets_role`; an admin-only
++  session is sent back to the list, anything else to the login.
++  """
++  def on_mount(:require_compliance, _params, session, socket) do
++    user = session["current_user"]
++
++    cond do
++      compliance?(user) and session_live?(user) ->
++        {:cont, socket}
++
++      admin?(user) ->
++        {:halt, Phoenix.LiveView.redirect(socket, to: "/admin/secrets")}
++
++      true ->
++        {:halt, Phoenix.LiveView.redirect(socket, to: "/admin/login")}
++    end
++  end
++
+   defp session_live?(%{"session_exp" => exp}) when is_integer(exp), do: System.system_time(:second) < exp
+   defp session_live?(_), do: true
+ end
+diff --git a/server/lib/nebu/secrets/registry.ex b/server/lib/nebu/secrets/registry.ex
+index 6005f398..041118bb 100644
+--- a/server/lib/nebu/secrets/registry.ex
++++ b/server/lib/nebu/secrets/registry.ex
+@@ -38,9 +38,11 @@ defmodule Nebu.Secrets.Registry do
+ 
+   # The two demo secrets of the Playwright scenarios of the Secrets admin page (secrets-admin-ui). Compiled in ONLY when the image
+   # is built with NEBU_E2E_SECRETS_DECLARATIONS=true (build arg of server/Dockerfile, passed by the dev/e2e docker-compose.yml);
+-  # every other build, a production image included, gets an empty list.
++  # every other build, a production image included, gets an empty list. The env var is read in config/config.exs
++  # (`:secrets_e2e_declarations`) and consumed via `Application.compile_env/3`, which Mix tracks: flipping the variable
++  # recompiles this module (a bare `System.get_env/1` in a module attribute would be invisible build-cache state).
+   @e2e_declarations if(
+-                      System.get_env("NEBU_E2E_SECRETS_DECLARATIONS") == "true",
++                      Application.compile_env(:nebu, :secrets_e2e_declarations, false),
+                       do: [
+                         %{name: "e2e.secretsui.demo_key", type: :string, max_size: 4096, label: "E2E demo key", required: false},
+                         %{name: "e2e.secretsui.env_key", type: :string, max_size: 4096, label: "E2E environment key", required: false}
+diff --git a/server/test/nebu/admin/secrets_controller_test.exs b/server/test/nebu/admin/secrets_controller_test.exs
+index 2a396451..b113d833 100644
+--- a/server/test/nebu/admin/secrets_controller_test.exs
++++ b/server/test/nebu/admin/secrets_controller_test.exs
+@@ -324,6 +324,22 @@ defmodule Nebu.Admin.SecretsControllerTest do
+       assert version_count(@plain) == before_count
+     end
+ 
++    test "NEGATIVE: a \"role\" => \"admin\" session without the admin flag cannot set (same classification as the LiveView hook)" do
++      before_count = version_count(@plain)
++      value = unique_value("roleonly")
++
++      conn =
++        post_conn("/admin/secrets/#{@plain}", %{"secret" => %{"value" => value}})
++        |> Map.put(:secret_key_base, @skb)
++        |> Nebu.Admin.Endpoint.admin_session([])
++        |> Plug.Conn.fetch_session()
++        |> Plug.Conn.put_session("current_user", %{"admin" => false, "role" => "admin", "sub" => "sub-ra", "matrix_user_id" => "@ra:test.local"})
++        |> @endpoint.call(@endpoint.init([]))
++
++      assert conn.status == 403
++      assert version_count(@plain) == before_count
++    end
++
+     test "NEGATIVE: a role claim in the request params does not grant anything" do
+       before_count = version_count(@plain)
+       value = unique_value("paramrole")
+diff --git a/server/test/nebu/admin/secrets_live_test.exs b/server/test/nebu/admin/secrets_live_test.exs
+index 3e933eab..1f5b9a72 100644
+--- a/server/test/nebu/admin/secrets_live_test.exs
++++ b/server/test/nebu/admin/secrets_live_test.exs
+@@ -525,6 +525,53 @@ defmodule Nebu.Admin.SecretsLiveTest do
+       refute conn.resp_body =~ ~s(data-role="secret-version-row")
+     end
+ 
++    test "the history live_session on_mount itself refuses an admin session (not only the HTTP plug)" do
++      socket = %Phoenix.LiveView.Socket{}
++      session = fn user -> %{"current_user" => user} end
++
++      assert {:halt, halted} =
++               Nebu.Admin.SecretsAccess.on_mount(:require_compliance, %{}, session.(user_for(:admin)), socket)
++
++      assert {:redirect, _} = halted.redirected
++
++      assert {:halt, _} = Nebu.Admin.SecretsAccess.on_mount(:require_compliance, %{}, session.(user_for(:other)), socket)
++      assert {:halt, _} = Nebu.Admin.SecretsAccess.on_mount(:require_compliance, %{}, %{}, socket)
++
++      expired = Map.put(user_for(:compliance), "session_exp", System.system_time(:second) - 10)
++      assert {:halt, _} = Nebu.Admin.SecretsAccess.on_mount(:require_compliance, %{}, session.(expired), socket)
++
++      assert {:cont, _socket} = Nebu.Admin.SecretsAccess.on_mount(:require_compliance, %{}, session.(user_for(:compliance)), socket)
++    end
++
++    test "the router mounts the history route with the compliance on_mount hook" do
++      route =
++        Phoenix.Router.routes(Nebu.Admin.Router)
++        |> Enum.find(&(&1.path == "/admin/secrets/:name/history"))
++
++      assert route
++      {_, _, _, live_session} = route.metadata.phoenix_live_view
++      assert live_session.extra.on_mount |> Enum.any?(&(&1.id == {Nebu.Admin.SecretsAccess, :require_compliance}))
++    end
++
++    test "HTTP plug and LiveView on_mount classify the same sessions as admin" do
++      socket = %Phoenix.LiveView.Socket{}
++      role_only = %{"admin" => false, "role" => "admin", "sub" => "sub-ra", "matrix_user_id" => "@ra:test.local"}
++
++      # the plug gate refuses a "role" => "admin" session without the admin flag ...
++      conn =
++        %{Plug.Test.conn(:get, "/admin/secrets") | secret_key_base: @skb}
++        |> Nebu.Admin.Endpoint.admin_session([])
++        |> Plug.Conn.fetch_session()
++        |> Plug.Conn.put_session("current_user", role_only)
++        |> @endpoint.call(@endpoint.init([]))
++
++      assert conn.status == 403
++
++      # ... and so does the LiveView hook (it must not let it through either)
++      refute Nebu.Admin.SecretsAccess.admin?(role_only)
++      assert {:halt, _} = Nebu.Admin.SecretsAccess.on_mount(:require_secrets_role, %{}, %{"current_user" => role_only}, socket)
++    end
++
+     test "compliance sees the revoke control in the history" do
+       %{version: _} = put!(@plain)
+       %{version: _} = put!(@plain)

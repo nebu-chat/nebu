@@ -11,8 +11,10 @@ defmodule Nebu.Media.StorageAdminTargetSupport do
     * `RecordingClient` — an `ExAws` HTTP client (`config :ex_aws, :http_client`) that performs NO network I/O and
       reports `{:http_request, method, url, headers}` to the pid in `:nebu_test_recording_pid`.
     * scoped env helpers (`put_env_scoped/3`, `delete_env_scoped/2`) that restore on exit, and
-    * builders for a saved `media_storage_config` row (`saved_row/1`, string-keyed, secrets `SecretBox`-encrypted)
-      and installers for the `StorageConfig` seams (`install_row/1`, `install_env/1`).
+    * builders for a saved `media_storage_config` row (`saved_row/1`, string-keyed; credentials are NOT part of a row
+      any more, they live in `Nebu.Secrets`) and installers for the `StorageConfig` seams (`install_row/1`,
+      `install_env/1`), and `credentials!/2`, which puts the two storage credentials into the Secrets ENV store
+      (`SECRETS_VAL_MEDIA_STORAGE_*`, the only credential source of `StorageConfig`).
 
   The "operational" S3 calls of `Nebu.Media.Storage` must be addressed from `Nebu.Media.StorageConfig` at call time. To
   make a wrong fallback visible, `decoy_boot_env!/1` points the BOOT-TIME app env (`:ex_aws`, `:ex_aws, :s3`,
@@ -20,8 +22,6 @@ defmodule Nebu.Media.StorageAdminTargetSupport do
   """
 
   import ExUnit.Callbacks, only: [on_exit: 1]
-
-  alias Nebu.Web.SecretBox
 
   @at_rest_secret "media-storage-admin-target-test-at-rest-secret"
 
@@ -108,6 +108,14 @@ defmodule Nebu.Media.StorageAdminTargetSupport do
 
     put_env_scoped(:nebu_http, :admin_secret_at_rest, @at_rest_secret)
 
+    # story media-storage-consumes-secrets: the credentials come from Nebu.Secrets. Isolation: the ENV store only, behind an
+    # empty fake environment, no file reader override (`credentials!/2` fills the environment).
+    put_env_scoped(:nebu, :secrets_env_reader, fn -> %{} end)
+    put_env_scoped(:nebu, :secrets, stores: [Nebu.Secrets.Store.Env], allow_env_overwrite: false, allow_read: false)
+    delete_env_scoped(:nebu, :secrets_file_reader)
+    Nebu.Secrets.TestSupport.reset_cache!()
+    on_exit(fn -> Nebu.Secrets.TestSupport.reset_cache!() end)
+
     for key <- [
           :media_storage_config_source,
           :media_storage_config_loader,
@@ -131,16 +139,38 @@ defmodule Nebu.Media.StorageAdminTargetSupport do
 
   @doc """
   A saved `media_storage_config` row as the loader seam returns it (string-keyed). `attrs` (atom keys): `:endpoint`,
-  `:use_ssl`, `:region`, `:bucket`, `:archive_bucket`, `:access_key`, `:secret_key` (encrypted here). Absent keys are
-  absent from the row (= column NULL).
+  `:use_ssl`, `:region`, `:bucket`, `:archive_bucket`, `:target_changed_at` (a `DateTime`), ... Absent keys are absent
+  from the row (= column NULL). Credentials are not part of the row (they live in `Nebu.Secrets`): `:access_key` /
+  `:secret_key` raise, so a test that still carries them fails loudly instead of silently testing nothing.
   """
   def saved_row(attrs) when is_map(attrs) do
-    Enum.reduce(attrs, %{}, fn
-      {:access_key, v}, acc -> Map.put(acc, "access_key_encrypted", SecretBox.encrypt(v))
-      {:secret_key, v}, acc -> Map.put(acc, "secret_key_encrypted", SecretBox.encrypt(v))
-      {k, v}, acc -> Map.put(acc, Atom.to_string(k), v)
-    end)
+    if Map.has_key?(attrs, :access_key) or Map.has_key?(attrs, :secret_key) do
+      raise ArgumentError, "saved_row/1: credentials are not part of the row any more, use credentials!/2 (Nebu.Secrets)"
+    end
+
+    Map.new(attrs, fn {k, v} -> {Atom.to_string(k), v} end)
   end
+
+  @akid_var "SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID"
+  @secret_var "SECRETS_VAL_MEDIA_STORAGE_SECRET_ACCESS_KEY"
+
+  @doc """
+  Puts the two storage credentials into the Secrets ENV store (`SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID` /
+  `..._SECRET_ACCESS_KEY` behind the `:secrets_env_reader` seam; the chain is ENV only after `isolate!/0`). `extra` is
+  merged into the fake environment (e.g. a `_FILE` variable).
+  """
+  def credentials!(akid, secret, extra \\ %{}) do
+    secrets_env!(Map.merge(%{@akid_var => akid, @secret_var => secret}, extra))
+  end
+
+  @doc "Installs `env` (a variable map, e.g. `SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID_FILE` => path) as the Secrets ENV."
+  def secrets_env!(env) when is_map(env) do
+    put_env_scoped(:nebu, :secrets_env_reader, fn -> env end)
+    Nebu.Secrets.TestSupport.reset_cache!()
+  end
+
+  @doc "The `SECRETS_VAL_*` variable names of the two storage credentials: `{access_key_id, secret_access_key}`."
+  def credential_vars, do: {@akid_var, @secret_var}
 
   @doc "Installs `row` (a `saved_row/1` map or `nil` = nothing saved) as the persisted row. A NEW closure per call."
   def install_row(row) do

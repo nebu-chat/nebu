@@ -1,0 +1,106 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 6fd99061..612a92fe 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,7 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-21
++# [test-flake-hardening-sync] 2026-11-21T11:07Z dev-story -> done (cycle 1): pin asserts the clamp (MatchError when the limiter is disabled, verified); file alone 2x green
++# [test-flake-hardening-sync] 2026-11-21T11:06Z code-review → 1 MINOR → cycle 1
+ # [test-flake-hardening-sync] 2026-11-21T11:05Z dev-story -> isolate_rate_limits!/0 first in setup; gate: pin red before (429), green after 1/1 x5 seeds; ci-gate full run on a fresh volume 14515/14517 = only the 2 pre-existing
+ # [test-flake-hardening-sync] 2026-11-21T10:49Z atdd -> 1 red verified in container (setup_all clamps the shared bucket to 9 tokens, AC2 gets 429 on /sync); test-review skipped (bug run)
+ # [test-flake-hardening-sync] 2026-11-21T10:47Z pipeline started (bug run: SyncConcurrentTest 429 on /sync, shared per-IP bucket depleted by a predecessor; measurement in test-flake-hardening-sync-bucket)
+@@ -250,6 +252,6 @@ current_step: "code-review"
+ completed:
+   - atdd
+   - dev-story
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-21T11:05Z"
++last_updated: "2026-11-21T11:07Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/audit.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/audit.md
+index 41378b8b..5afed4c5 100644
+--- a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/audit.md
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/audit.md
+@@ -33,4 +33,9 @@ They stay listed as OPEN in `docs/stories/secrets-module/follow-ups.md`; adopt `
+ ## Residual
+ `isolate_rate_limits!/0` only guarantees a full bucket at the START of each test. A module that needs more tokens within a short
+ window than the bucket holds (burst 100 + refill) is still exposed to a 429 by its own load, and the isolation does nothing against
+-a polluter running concurrently (async modules) during the test. SyncConcurrentTest uses ~88 of 100 tokens, margin ~12.
++a polluter charging 127.0.0.1 during the test. ExUnit runs async modules before sync ones, so only leaked background processes
++(not concurrent async modules) could do that for this async: false module. SyncConcurrentTest uses ~88 of 100 tokens, margin ~12.
++
++## Follow-up
++The pre-existing moduledoc of `sync_concurrent_test.exs` is still RED-voiced ("RED-phase ATDD", "Why it MUST FAIL now") although the
++scenario is GREEN; refresh it in a later hygiene pass (deliberately not touched in this run).
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/code-review-findings.md
+new file mode 100644
+index 00000000..ba443934
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/code-review-findings.md
+@@ -0,0 +1,8 @@
++# code-review — cycle 0
++PRESCAN | - | no MAJOR/MINOR/HINT lines in review-prescan.md | -
++MINOR | server/test/nebu/matrix/sync_concurrent_test.exs:63 | Pin is silently vacuous: `_ = RateLimit.take(...)` throws the result away and `take/3` returns :ok without charging when NEBU_RATE_LIMIT_DISABLED=true or :rate_limit_disabled is set (rate_limit.ex:133-135), so the bucket is never clamped and the "red before fix" proof cannot fail | assert the clamp actually took effect, e.g. `[{"127.0.0.1", tokens, _}] = :ets.lookup(:nebu_http_rate_limit_buckets, "127.0.0.1")` and `assert tokens == 9.0` (or `:ok = take(...)` plus the lookup)
++INFO | server/test/nebu/matrix/sync_concurrent_test.exs:61-75 | Verified: ExUnit runs setup_all before each setup; ClientIP.bucket/1 yields "127.0.0.1" for the Plug.Test peer {127,0,0,1} (IPv4 is not /64-collapsed), the same key take/3 clamps; isolate_rate_limits! -> clear_buckets -> Ets.clear_if_present(@bucket_table) empties it; sync tier 600/min burst 100 (protected.ex:74) matches the "~10 s" refill claim | -
++INFO | server/test/nebu/matrix/sync_concurrent_test.exs:53 | "writes back min(its burst, tokens) - 1" is exact only for the per-plug cost-1 path; take_all/1 charges `cost` from the refilled value | optional wording: "min(burst, refilled tokens) - cost"
++INFO | _bmad-output/.../test-flake-hardening-sync/audit.md:35 | Residual "polluter running concurrently (async modules)" is mostly theoretical for an async:false module (ExUnit runs async modules before sync ones); only leaked background processes could charge 127.0.0.1 during the test | optional wording
++INFO | server/test/nebu/matrix/sync_concurrent_test.exs:2-22 | Pre-existing (not in diff): moduledoc still RED-voiced ("RED-phase ATDD", "Why it MUST FAIL now", stub returns s0) although the scenario is GREEN | refresh moduledoc in a later hygiene pass
++INFO | docs/stories/secrets-module/follow-ups.md:216,237-239 | Claims match code and audit.md (fix location, setup_all pin, single-scenario constraint, remaining modules OPEN); sync_concurrent correctly removed from the OPEN list | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.digest
+new file mode 100644
+index 00000000..34000882
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.md
+new file mode 100644
+index 00000000..00d72460
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 102 added lines, 5 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/reviewed-tree.txt
+new file mode 100644
+index 00000000..ba1a0e9b
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/test-flake-hardening-sync/reviewed-tree.txt
+@@ -0,0 +1 @@
++f461e5ea0e0a7f40a390209ee685dc5f237a9ebf
+diff --git a/server/test/nebu/matrix/sync_concurrent_test.exs b/server/test/nebu/matrix/sync_concurrent_test.exs
+index c7970521..53f377c9 100644
+--- a/server/test/nebu/matrix/sync_concurrent_test.exs
++++ b/server/test/nebu/matrix/sync_concurrent_test.exs
+@@ -50,7 +50,7 @@ defmodule Nebu.Web.SyncConcurrentTest do
+   # Regression pin (bugfix `test-flake-hardening-sync`): this module MUST stay a SINGLE-scenario module.
+   #
+   # `Nebu.Web.Plugs.RateLimit` keeps ONE per-IP bucket for all tiers (every Plug.Test request comes from 127.0.0.1) and each tier
+-  # writes back `min(its burst, tokens) - 1`. The AC2 scenario fires ~100 /sync calls (50 baseline + 50 long-poll) = the whole sync
++  # writes back `min(its burst, refilled tokens) - cost`. The AC2 scenario fires ~100 /sync calls (50 baseline + 50 long-poll) = the whole sync
+   # burst, so it needs ~88 tokens when it starts. A predecessor module that charged a smaller-burst tier (login burst 10, ...)
+   # clamps the shared bucket to <= 9 tokens for up to ~10 s and the scenario then fails with 429 on /sync.
+   #
+@@ -58,9 +58,16 @@ defmodule Nebu.Web.SyncConcurrentTest do
+   # table first (deterministic start) and then leaves the bucket of "127.0.0.1" at 9 tokens. It runs once per module, so a second
+   # test here would see a different bucket state and make the proof order dependent. The scenario passes only if the module isolates
+   # the rate limiter itself (`Nebu.OAuth.TestSupport.isolate_rate_limits!/0` in `setup`).
++  #
++  # The pin proves that the clamp took effect: `take/3` returns `:ok` WITHOUT charging when the limiter is disabled
++  # (NEBU_RATE_LIMIT_DISABLED / `:rate_limit_disabled`), which would make the proof vacuous. So the result is matched and the row of
++  # "127.0.0.1" is read back (first touch of an empty bucket: burst 10 - cost 1 = 9.0); a disabled limiter fails `setup_all` loudly
++  # with a MatchError instead of passing silently.
+   setup_all do
+     Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets)
+-    _ = Nebu.Web.Plugs.RateLimit.take("127.0.0.1", 30, 10)
++    :ok = Nebu.Web.Plugs.RateLimit.take("127.0.0.1", 30, 10)
++    [{"127.0.0.1", tokens, _}] = :ets.lookup(:nebu_http_rate_limit_buckets, "127.0.0.1")
++    true = tokens == 9.0
+ 
+     on_exit(fn -> Nebu.Test.Ets.clear_if_present(:nebu_http_rate_limit_buckets) end)
+ 

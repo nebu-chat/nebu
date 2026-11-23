@@ -51,7 +51,7 @@ defmodule Nebu.Matrix.EventDispatcher.LeavePersonalRoomGuardTest do
   end
 
   setup do
-    if :ets.info(:leave_guard_test) != :undefined, do: :ets.delete(:leave_guard_test)
+    Nebu.Test.Ets.delete_if_present(:leave_guard_test)
     :ets.new(:leave_guard_test, [:named_table, :public, :set])
 
     Application.put_env(:event_dispatcher, :rooms_db_module, FakeRoomsDB)
@@ -67,7 +67,7 @@ defmodule Nebu.Matrix.EventDispatcher.LeavePersonalRoomGuardTest do
       Application.delete_env(:event_dispatcher, :rooms_db_module)
       Application.delete_env(:event_dispatcher, :messages_db_module)
       Application.delete_env(:event_dispatcher, :invite_db_module)
-      if :ets.info(:leave_guard_test) != :undefined, do: :ets.delete(:leave_guard_test)
+      Nebu.Test.Ets.delete_if_present(:leave_guard_test)
     end)
 
     :ok

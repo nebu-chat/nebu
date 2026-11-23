@@ -194,6 +194,21 @@ defmodule Nebu.OAuth.OAuthAccountTest do
       %{rows: [[later]]} = T.sql!("SELECT count(*) FROM oauth_account_login_requests")
       assert later == before
     end
+
+    test "SecretBox without an internal secret => 503 page unavailable, no login request, never a 500 (Trap 9)" do
+      saved = for k <- ~w(NEBU_INTERNAL_SECRET NEBU_INTERNAL_SECRET_FILE), do: {k, System.get_env(k)}
+      for {k, _} <- saved, do: System.delete_env(k)
+      Application.delete_env(:nebu_http, :admin_secret_at_rest)
+
+      on_exit(fn ->
+        for {k, v} <- saved, v != nil, do: System.put_env(k, v)
+      end)
+
+      %{rows: [[before]]} = T.sql!("SELECT count(*) FROM oauth_account_login_requests")
+      T.account_get("/account") |> T.assert_account_error(503, "unavailable")
+      %{rows: [[later]]} = T.sql!("SELECT count(*) FROM oauth_account_login_requests")
+      assert later == before
+    end
   end
 
   describe "AC2/A6/Must #4 — account callback success" do

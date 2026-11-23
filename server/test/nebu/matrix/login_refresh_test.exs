@@ -978,7 +978,13 @@ defmodule Nebu.Matrix.LoginRefreshTest do
       refute enc_after == enc_before,
              "AC4: the IdP returned a new OIDC refresh token — the stored encrypted value must change"
 
-      assert {:ok, "rotated-oidc-rt-from-keycloak"} = Nebu.Web.SecretBox.decrypt(enc_after),
+      aad =
+        Nebu.Web.SecretBox.aad_for("matrix_sessions.oidc_refresh_token", [
+          json(login)["user_id"],
+          json(login)["device_id"]
+        ])
+
+      assert {:ok, "rotated-oidc-rt-from-keycloak"} = Nebu.Web.SecretBox.decrypt(enc_after, aad: aad),
              "AC4: the NEW encrypted column must decrypt to the rotated OIDC RT the seam returned"
     end
 

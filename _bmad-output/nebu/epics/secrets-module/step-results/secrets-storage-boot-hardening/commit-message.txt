@@ -1,0 +1,12 @@
+fix(secrets-module): harden the media storage target decision, the legacy key copies and the boot conflict audit (secrets-storage-boot-hardening)
+
+- StorageConfig.upsert decides target_changed_at in SQL (CASE inside the INSERT ... ON CONFLICT, clock_timestamp()
+  taken after the row lock is won); the legacy credential import reads the row FOR SHARE.
+- The import nulls the v1 media_storage_config.*_key_encrypted copies in the same advisory-locked transaction, only
+  after the value was read back from Nebu.Secrets and matched (compare-and-set on the imported ciphertext). No migration.
+- Secrets.Boot logs a value-free warning when the keyring is gone while DB versions exist, and scopes the conflict
+  dedup query to the system:secrets actor and the secret target type.
+- ADR-033 section 7, 08-concepts, CHANGELOG and follow-ups.md updated.
+
+Pipeline: bug run, ATDD, 1 fix cycle, Code MINOR (1 stale doc line fixed by the orchestrator), Kassandra CLEAN (1 LOW, tracked).
+Refs: follow-ups.md (secrets-followups-hardening LOW 1/2, media-storage-consumes-secrets LOW 2, SEC Gate 2 LOW #2)

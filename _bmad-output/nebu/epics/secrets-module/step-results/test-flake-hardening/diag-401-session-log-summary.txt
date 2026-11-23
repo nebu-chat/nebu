@@ -1,0 +1,48 @@
+# matrix_sessions DELETE/UPDATE/TRUNCATE log of the instrumented run 4 (2026-11-19, no 401 occurred in this run)
+# trigger SQL: scratchpad diag401.sql (diag_matrix_sessions_log, installed by hand in the private DB, never committed)
+   op   | valid_at_op |                                                                                q                                                                                 | count 
+--------+-------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------+-------
+ DELETE | t           | DELETE FROM matrix_sessions WHERE access_token_hash = $1 AND revoked_at IS NULL                                                                                  |  1469
+ DELETE | t           | DELETE FROM matrix_sessions WHERE client_id = ANY($1)                                                                                                            |   715
+ DELETE | t           | DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2                                                                                                |   519
+ DELETE | t           | DELETE FROM matrix_sessions WHERE access_token_hash = $1                                                                                                         |   244
+ DELETE | t           | DELETE FROM matrix_sessions WHERE user_id = $1                                                                                                                   |   190
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = now(), grace_until = NULL WHERE access_token_hash = $1 AND revoked_at IS NULL AND auth_api = 'oauth' AND session_expires |   137
+ DELETE | f           | DELETE FROM matrix_sessions WHERE client_id = ANY($1)                                                                                                            |   121
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = NOW(), grace_until = NULL WHERE access_token_hash = $1 AND revoked_at IS NULL AND auth_api = 'legacy'                    |   106
+ DELETE | f           | DELETE FROM matrix_sessions WHERE user_id = $1                                                                                                                   |    77
+ DELETE | f           | DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2                                                                                                |    60
+ UPDATE | t           | UPDATE matrix_sessions SET expires_at = NOW() + ($2 * INTERVAL '1 second') WHERE access_token_hash = $1                                                          |    50
+ UPDATE | t           | UPDATE matrix_sessions SET expires_at = GREATEST(expires_at, LEAST($2, created_at + ($4::bigint * INTERVAL '1 second'))), oidc_refresh_token = COALESCE($3, oidc |    30
+ DELETE | t           | DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2 AND auth_api = 'oauth'                                                                         |    26
+ DELETE | t           | DELETE FROM matrix_sessions WHERE user_id IN (SELECT user_id FROM users WHERE deletion_status = 'keys_deleted')                                                  |    22
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = now() - interval '2 hours', session_expires_at = now() - interval '1 hour' WHERE user_id = $1 AND device_id = $2         |    14
+ DELETE | f           | DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2 AND auth_api = 'oauth'                                                                         |    11
+ UPDATE | f           | UPDATE matrix_sessions SET created_at = created_at - ($3 * INTERVAL '1 second'), revoked_at = revoked_at - ($3 * INTERVAL '1 second'), grace_until = grace_until |    10
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = now() - interval '1 second' WHERE access_token_hash = $1                                                                 |     6
+ DELETE | t           | DELETE FROM matrix_sessions WHERE auth_api = 'oauth' AND (user_id, device_id) IN (SELECT user_id, device_id FROM matrix_sessions WHERE oauth_code_hash = $1 AND  |     6
+ UPDATE | f           | UPDATE matrix_sessions SET session_expires_at = now() - interval '1 second', expires_at = LEAST(expires_at, now() - interval '1 second') WHERE user_id = $1 AND  |     3
+ UPDATE | t           | UPDATE matrix_sessions SET expires_at = NOW() + (10 * INTERVAL '1 second') WHERE access_token_hash = $1                                                          |     3
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = NOW() + ($2 * INTERVAL '1 second') WHERE access_token_hash = $1                                                          |     3
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = now(), grace_until = NULL WHERE access_token_hash = $1 AND revoked_at IS NULL                                            |     3
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = NOW() + ($3 * INTERVAL '1 second') WHERE user_id = $1 AND device_id = $2                                                 |     3
+ DELETE | f           | DELETE FROM matrix_sessions WHERE auth_api = 'oauth' AND (user_id, device_id) IN (SELECT user_id, device_id FROM matrix_sessions WHERE oauth_code_hash = $1 AND  |     2
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE access_token_hash = $1                                                                 |     2
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = now() - interval '2 seconds', session_expires_at = now() - interval '1 second' WHERE user_id = $1 AND device_id = $2     |     2
+ UPDATE | t           | UPDATE matrix_sessions SET created_at = now() - interval '2 hours', expires_at = now() + interval '10 minutes' WHERE access_token_hash = $1                      |     2
+ UPDATE | t           | UPDATE matrix_sessions SET session_expires_at = now() + interval '100 seconds', expires_at = LEAST(expires_at, now() + interval '100 seconds') WHERE user_id = $ |     1
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1 AND device_id = $2 AND revoked_at IS NULL                                 |     1
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = now() - interval '8 days', session_expires_at = now() + interval '1 hour' WHERE access_token_hash = $1                   |     1
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = now() - interval '1 second' WHERE user_id = $1 AND device_id = $2                                                        |     1
+ DELETE | t           | DELETE FROM matrix_sessions WHERE access_token_hash = $1 AND auth_api = 'legacy' AND user_id = $2 AND device_id = ''                                             |     1
+ UPDATE | t           | UPDATE matrix_sessions SET expires_at = NOW() + ($3 * INTERVAL '1 second') WHERE user_id = $1 AND device_id = $2                                                 |     1
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = now() WHERE access_token_hash = $1                                                                                       |     1
+ DELETE | t           | DELETE FROM matrix_sessions WHERE user_id = $1 AND device_id = $2 AND revoked_at IS NULL                                                                         |     1
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = NOW() WHERE access_token_hash = $1                                                                                       |     1
+ DELETE | f           | DELETE FROM matrix_sessions WHERE COALESCE(session_expires_at, expires_at) < NOW() - INTERVAL '7 days'                                                           |     1
+ UPDATE | f           | UPDATE matrix_sessions SET expires_at = NOW() - INTERVAL '8 days' WHERE access_token_hash = $1                                                                   |     1
+ UPDATE | t           | UPDATE matrix_sessions SET expires_at = now() + interval '60 seconds' WHERE access_token_hash = $1                                                               |     1
+ UPDATE | f           | UPDATE matrix_sessions SET revoked_at = now(), grace_until = NULL WHERE access_token_hash = $1                                                                   |     1
+ UPDATE | f           | UPDATE matrix_sessions SET created_at = created_at - interval '10 minutes', revoked_at = revoked_at - interval '10 minutes' WHERE user_id = $1 AND device_id = $ |     1
+(42 rows)
+

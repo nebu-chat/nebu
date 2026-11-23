@@ -20,10 +20,12 @@ defmodule Nebu.Media.MediaStorageRefreshResilienceTest do
   use ExUnit.Case, async: false
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.Storage
   alias Nebu.Media.StorageAdminTargetSupport, as: T
   alias Nebu.Media.StorageConfig
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   setup do
     T.isolate!()
@@ -33,17 +35,15 @@ defmodule Nebu.Media.MediaStorageRefreshResilienceTest do
     saved_a = T.start_stub(tag: :saved_a)
     saved_b = T.start_stub(tag: :saved_b)
 
-    T.install_env(%{
-      "NEBU_MEDIA_STORAGE_ENDPOINT" => T.endpoint(env_stub),
-      "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "ENVAKIDRESIL0401",
-      "NEBU_MEDIA_STORAGE_SECRET_KEY" => "env-secret-resil-0401"
-    })
+    T.install_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => T.endpoint(env_stub)})
+    # the credentials come from Nebu.Secrets (database versions apply to the environment's and to every saved target here)
+    SS.db_credentials!("ENVAKIDRESIL0401", "env-secret-resil-0401")
 
     {:ok, saved_a: saved_a, saved_b: saved_b}
   end
 
   defp row(stub, bucket) do
-    T.saved_row(%{endpoint: T.endpoint(stub), use_ssl: false, region: "resil-region-4", bucket: bucket, access_key: "ROWAKIDRESIL0401", secret_key: "row-secret-resil-0401"})
+    T.saved_row(%{endpoint: T.endpoint(stub), use_ssl: false, region: "resil-region-4", bucket: bucket})
   end
 
   # The loader reads its answer from an Agent: ONE closure for the whole test (the cache is tagged with the seam value).

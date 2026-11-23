@@ -61,6 +61,7 @@ defmodule Nebu.Admin.OAuthClientsHTML do
       path == "/admin/logs/config" -> "Back to the log retention page"
       path == "/admin/media/settings" -> "Back to the media settings page"
       path == "/admin/dashboard" -> "Back to the dashboard"
+      path == "/admin/secrets" -> "Back to the secrets page"
       true -> "Back to pending OAuth clients"
     end
   end

@@ -27,9 +27,7 @@ defmodule Nebu.Matrix.Session.UserStoreTest do
 
   setup do
     # Create fresh ETS table for each test
-    if :ets.whereis(:user_store_test) != :undefined do
-      :ets.delete(:user_store_test)
-    end
+    Nebu.Test.Ets.delete_if_present(:user_store_test)
 
     :ets.new(:user_store_test, [:named_table, :set, :public])
     Application.put_env(:session_manager, :db_module, FakeUserDB)
@@ -37,9 +35,7 @@ defmodule Nebu.Matrix.Session.UserStoreTest do
     on_exit(fn ->
       Application.delete_env(:session_manager, :db_module)
 
-      if :ets.whereis(:user_store_test) != :undefined do
-        :ets.delete(:user_store_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:user_store_test)
     end)
 
     :ok

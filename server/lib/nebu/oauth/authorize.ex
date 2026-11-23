@@ -233,8 +233,8 @@ defmodule Nebu.OAuth.Authorize do
     fail = &error_redirect(conn, issuer, redirect_uri, request.response_mode, request.state, &1)
     source_key = SourceKey.for_conn(conn)
 
-    with {:idp, {:ok, idp}} <- {:idp, Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: request.prompt})},
-         {:encrypt, {:ok, verifier_enc}} <- {:encrypt, encrypt(idp.verifier)},
+    with {:idp, {:ok, idp}} <- {:idp, idp_location(conn, state, request.prompt)},
+         {:encrypt, {:ok, verifier_enc}} <- {:encrypt, encrypt(idp.verifier, verifier_aad(state_hash))},
          {:insert, :ok} <-
            {:insert,
             AuthzStore.insert(%{
@@ -272,6 +272,10 @@ defmodule Nebu.OAuth.Authorize do
       {:idp, {:error, reason}} ->
         Logger.warning("OAuth authorize: IdP unavailable client_id=#{client.client_id} reason=#{log_reason(reason)}")
         fail.("temporarily_unavailable")
+
+      {:idp, :error} ->
+        Logger.error("OAuth authorize: IdP resolution raised (a missing internal secret is one possible cause) client_id=#{client.client_id}")
+        fail.("server_error")
 
       {:encrypt, :error} ->
         Logger.error("OAuth authorize: cannot encrypt the IdP verifier (no internal secret?) client_id=#{client.client_id}")
@@ -322,7 +326,8 @@ defmodule Nebu.OAuth.Authorize do
          {:ok, row} <- AuthzStore.consume(state),
          :ok <- check_binding(conn, state, row.browser_binding_hash),
          :ok <- recheck_client(row.client_id) do
-      complete(conn, params, row, issuer)
+      # `state_hash` is the row key: the AAD of the verifier ciphertext (story oauth-modules-aad-binding)
+      complete(conn, params, Map.put(row, :state_hash, AuthzStore.hash(state)), issuer)
     else
       {:page, status, code} ->
         Pages.send_page(conn, status, code)
@@ -390,14 +395,14 @@ defmodule Nebu.OAuth.Authorize do
   # (f) the consent row and (g) 303 to the consent page, or the remembered branch. The code is always minted by
   # `Nebu.OAuth.Consent` (after the user's Allow, or `issue_remembered/4` for a remembered Allow), never by this module.
   defp request_consent(conn, idp_code, row, issuer, fail) do
-    with {:verifier, {:ok, verifier}} <- {:verifier, decrypt(row.idp_code_verifier_enc)},
+    with {:verifier, {:ok, verifier}} <- {:verifier, decrypt_verifier(row.idp_code_verifier_enc, row.state_hash)},
          {:idp, {:ok, %{claims: claims, idp_refresh_token: idp_rt}}} <-
            {:idp, Nebu.Matrix.idp_complete_login(conn, idp_code, verifier, row.idp_nonce)},
          {:gate_l, :ok} <- {:gate_l, check_idp_refresh_token(idp_rt)},
          {:user, {:ok, %{user_id: user_id}}} <- {:user, Nebu.Matrix.provision_login_user(claims)},
          {login_fresh, auth_time} = freshness(claims, row.created_at),
          {:device, {:ok, device}} <- {:device, Consent.device_check(user_id, row.device_id, row.client_id)},
-         {:rt, {:ok, idp_rt_enc}} <- {:rt, encrypt_optional(idp_rt)},
+         {:rt, {:ok, idp_rt_enc}} <- {:rt, encrypt_optional(idp_rt, pending_rt_aad(user_id, row.device_id, row.client_id))},
          # story persistent-consent-grants: a remembered Allow for this user, client, scope and redirect URI (and no `prompt=consent` / `prompt=login`,
          # and a device state that is not `{:replace, _}`) issues the code here, through `Nebu.OAuth.Consent` (the only caller of CodeStore.insert);
          # everything above (IdP login, gate l, provisioning, freshness, device holder) has run as always
@@ -608,22 +613,57 @@ defmodule Nebu.OAuth.Authorize do
   # Same rule as the IdP callback URL (`Nebu.Web.RequestScheme`).
   defp https?(conn), do: Nebu.Web.RequestScheme.https?(conn)
 
+  # story oauth-modules-aad-binding: every ciphertext of this module is bound to its row.
+  #   * `oauth_authz_requests.idp_code_verifier_enc` to the request key `[state_hash]`;
+  #   * the IdP refresh token to `[user_id, device_id, client_id]` under `oauth.idp_refresh_token.pending`: it is
+  #     copied unchanged into the consent row and the code row (their keys differ per hop, so they cannot be the
+  #     AAD), and `Nebu.Matrix.oauth_issue_session` re-seals it under the session AAD at the move.
+  @verifier_domain "oauth_authz_requests.idp_code_verifier_enc"
+  @pending_rt_domain "oauth.idp_refresh_token.pending"
+
+  defp verifier_aad(state_hash), do: Nebu.Web.SecretBox.aad_for(@verifier_domain, [state_hash])
+
+  defp pending_rt_aad(user_id, device_id, client_id),
+    do: Nebu.Web.SecretBox.aad_for(@pending_rt_domain, [user_id, device_id, client_id])
+
+  # The IdP client secret is read through SecretBox, which fails closed (raises) without an internal secret
+  # (Trap 9): never a 500, but also never an IdP request with an empty secret => `:error` => `server_error`.
+  # Only the exception type is logged (never the message).
+  defp idp_location(conn, state, prompt) do
+    Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: prompt})
+  rescue
+    e ->
+      Logger.warning("OAuth authorize: IdP resolution raised #{inspect(e.__struct__)}")
+      :error
+  catch
+    :exit, _reason ->
+      Logger.warning("OAuth authorize: IdP resolution exited")
+      :error
+  end
+
   # SecretBox raises without an internal secret (Trap 9): never a 500.
-  defp encrypt(plaintext) do
-    {:ok, Nebu.Web.SecretBox.encrypt(plaintext)}
+  defp encrypt(plaintext, aad) do
+    {:ok, Nebu.Web.SecretBox.encrypt(plaintext, aad: aad)}
   rescue
     _ -> :error
   end
 
-  defp encrypt_optional(nil), do: {:ok, nil}
-  defp encrypt_optional(""), do: {:ok, nil}
-  defp encrypt_optional(plaintext), do: encrypt(plaintext)
+  defp encrypt_optional(nil, _aad), do: {:ok, nil}
+  defp encrypt_optional("", _aad), do: {:ok, nil}
+  defp encrypt_optional(plaintext, aad), do: encrypt(plaintext, aad)
 
-  defp decrypt(blob) do
-    Nebu.Web.SecretBox.decrypt(blob)
+  # Bound first; a confirmed failure falls back to the legacy (no-AAD) blob written before this story
+  # (read-compat for one release, removal condition in follow-ups.md: zero no-AAD blobs left).
+  defp decrypt_verifier(blob, state_hash) do
+    case Nebu.Web.SecretBox.decrypt(blob, aad: verifier_aad(state_hash)) do
+      {:ok, _} = ok -> ok
+      {:error, :decrypt_failed} -> legacy_decrypt_verifier(blob)
+    end
   rescue
     _ -> {:error, :decrypt_failed}
   end
+
+  defp legacy_decrypt_verifier(blob), do: Nebu.Web.SecretBox.decrypt_legacy(blob, @verifier_domain)
 
   defp client_host(%{metadata: %{"client_uri" => uri}}) when is_binary(uri) do
     case URI.parse(uri) do

@@ -36,7 +36,7 @@ defmodule Nebu.OAuth.OAuthSwitchStoreDbTest do
     :ok
   end
 
-  defp clear_cache, do: if(:ets.whereis(@cache) != :undefined, do: :ets.delete_all_objects(@cache))
+  defp clear_cache, do: Nebu.Test.Ets.clear_if_present(@cache)
 
   defp rows do
     %{rows: rows} = T.sql!("SELECT key, value FROM server_config WHERE key IN ('oauth_enabled', 'oauth_issuer_url') ORDER BY key")

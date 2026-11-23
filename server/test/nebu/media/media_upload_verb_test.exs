@@ -179,12 +179,10 @@ defmodule Nebu.Web.MediaUploadVerbTest do
     # other test file sharing the same named ETS table.
     Application.delete_env(:nebu_http, :rate_limit_disabled)
 
-    if :ets.whereis(@rate_limit_table) != :undefined,
-      do: :ets.delete_all_objects(@rate_limit_table)
+    Nebu.Test.Ets.clear_if_present(@rate_limit_table)
 
     on_exit(fn ->
-      if :ets.whereis(@rate_limit_table) != :undefined,
-        do: :ets.delete_all_objects(@rate_limit_table)
+      Nebu.Test.Ets.clear_if_present(@rate_limit_table)
     end)
 
     remote_ip = {203, 0, 113, 77}

@@ -197,7 +197,7 @@ defmodule Nebu.OAuth.OAuthIdpDelegationTest do
       assert row["idp_nonce"] == flow.nonce
 
       enc = row["idp_code_verifier_enc"]
-      assert {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc)
+      assert {:ok, verifier} = Nebu.Web.SecretBox.decrypt(enc, aad: T.authz_verifier_aad(flow.state))
       refute enc == verifier
       assert :crypto.hash(:sha256, verifier) |> Base.url_encode64(padding: false) == flow.idp["code_challenge"]
     end

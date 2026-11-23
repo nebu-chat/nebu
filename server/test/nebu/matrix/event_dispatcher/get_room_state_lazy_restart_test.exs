@@ -183,9 +183,7 @@ defmodule Nebu.Matrix.EventDispatcher.GetRoomStateLazyRestartTest do
 
   setup do
     # Guard against stale ETS table from --watch reruns.
-    if :ets.info(:grs_lazy_test_db) != :undefined do
-      :ets.delete(:grs_lazy_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:grs_lazy_test_db)
 
     :ets.new(:grs_lazy_test_db, [:named_table, :public, :set])
 
@@ -207,9 +205,7 @@ defmodule Nebu.Matrix.EventDispatcher.GetRoomStateLazyRestartTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -218,13 +214,9 @@ defmodule Nebu.Matrix.EventDispatcher.GetRoomStateLazyRestartTest do
       Application.delete_env(:event_dispatcher, :rooms_db_module)
       Application.delete_env(:event_dispatcher, :server_name)
 
-      if :ets.info(:grs_lazy_test_db) != :undefined do
-        :ets.delete(:grs_lazy_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:grs_lazy_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

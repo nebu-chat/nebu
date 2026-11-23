@@ -160,7 +160,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomCreatorProvisioningTest do
   # ─── Setup / Teardown ────────────────────────────────────────────────────────
 
   setup do
-    if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+    Nebu.Test.Ets.delete_if_present(@ets)
     :ets.new(@ets, [:named_table, :public, :set])
 
     Application.put_env(:room_manager, :db_module, FakeDB)
@@ -175,9 +175,7 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomCreatorProvisioningTest do
       {:error, {:already_started, _}} -> :ok
     end
 
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -187,11 +185,9 @@ defmodule Nebu.Matrix.EventDispatcher.CreateRoomCreatorProvisioningTest do
       Application.delete_env(:event_dispatcher, :server_name)
       Application.delete_env(:compliance, :audit_writer)
 
-      if :ets.info(@ets) != :undefined, do: :ets.delete(@ets)
+      Nebu.Test.Ets.delete_if_present(@ets)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

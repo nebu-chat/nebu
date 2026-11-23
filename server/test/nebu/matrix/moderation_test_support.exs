@@ -34,10 +34,7 @@ defmodule Nebu.Matrix.ModerationTestSupport do
   # session expiring within the lookahead of `Nebu.Matrix.Session.RefreshWorker` (default 1 h = the default expiry of
   # `legacy_session!/3`) is one of its candidates; it has no upstream refresh token, so the worker's next tick answers "confirmed
   # upstream rejection" and hard-invalidates it while the test still uses it. These sessions expire beyond the lookahead (+ 1 h).
-  def session_expiry do
-    lookahead = Application.get_env(:nebu_http, :matrix_refresh_worker_lookahead_seconds, 3600)
-    DateTime.add(DateTime.utc_now(), lookahead + 3600, :second)
-  end
+  def session_expiry, do: T.default_session_expires_at()
 
   # a user whose id has exactly `total` bytes (a session minted before the user ids were bounded, event-size-limit D2 (d))
   def long_user!(total) do

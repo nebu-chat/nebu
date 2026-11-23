@@ -742,7 +742,7 @@ are redacted from request/response logs via the existing `Nebu.Web.RequestLogger
 - **Fetch metadata / `BrowserPost`.** State-changing browser POSTs (consent, `/account`, admin approve / reject / revoke / bulk removal) check `Origin`, `Sec-Fetch-Site`, `Mode: navigate`, `Dest: document`, `User: ?1` and a CSRF token BEFORE anything is consumed; admin actions also need a fresh IdP re-authentication bound to one client and one action (single-use marker). Residual SO7: a script on the shared origin that waits for a user click is not stopped; the class is removed only by serving Element Web on its own origin. The consent page adds a hash-pinned arming script (double clickjacking) and `Cross-Origin-Opener-Policy: same-origin`.
 - **Freshness.** Server-owned and fail closed: only the raw `auth_time` claim counts, absent means not fresh; consent on every authorization (unless the user's remembered Allow applies, see persistent-consent-grants) compensates at login, `/account` destructive actions stay unavailable without `auth_time`.
 - **Revocation and teardown.** Every device-ending path (revoke, logout, `/logout/all`, device delete, client revocation, legacy logout) uses the SAME locked per-device teardown (lock order clients -> devices -> sessions); a revoked client registration is final for its metadata hash.
-- **Signing keys and secrets.** ES256 id_token keys rotate in two calls with a database-enforced 900 s pre-publication; one internal secret still protects all secrets at rest (SecretBox v2 design deferred, HY17).
+- **Signing keys and secrets.** ES256 id_token keys rotate in two calls with a database-enforced 900 s pre-publication; one internal secret still protects all secrets at rest (SecretBox v2 with key ids shipped; SecretBox AAD binding shipped for the matrix session, admin cookie and OIDC client secret blobs, see the Cross-cutting Concepts section; the four OAuth modules' blobs are not yet AAD-bound, HY17 follow-up).
 
 ### Legacy SSO redirect confirmation (story legacy-sso-redirect-confirmation, epic SEC gate 3 G3-3; ADR-033)
 
@@ -872,8 +872,8 @@ vs Device Keys* below).
 
 When the client sends `refresh_token: true`:
 1. Validate the OIDC token in-process (existing login logic)
-2. If an OIDC refresh token is available, encrypt it with `Nebu.Web.SecretBox` (AES-256-GCM) before
-   storing it in `oidc_refresh_token`
+2. If an OIDC refresh token is available, encrypt it with `Nebu.Web.SecretBox` (AES-256-GCM, AAD-bound to
+   `user_id` + `device_id` via `aad_for/2`) before storing it in `oidc_refresh_token`
 3. Generate opaque `access_token` and `refresh_token` (32 random bytes each → 64-hex)
 4. Compute `expires_at = min(oidc_exp, NOW() + 8h)` — decouples the Matrix session from Keycloak's short
    access-token lifetime
@@ -917,7 +917,8 @@ That detection-latency gap is now "next refresh attempt", matching the admin sid
    deleted and the response is `401 M_UNKNOWN_TOKEN` WITHOUT `soft_logout` (the session is destroyed, so the
    client must discard its state).
 2. **(AC1) IdP re-validation, BEFORE any local rotation:** decrypt the session's stored
-   `oidc_refresh_token` (`Nebu.Web.SecretBox`) and redeem it at the IdP token endpoint
+   `oidc_refresh_token` (`Nebu.Web.SecretBox`, same `user_id` + `device_id` AAD as at write time; a blob that
+   does not decrypt at its own row is a confirmed failure, 401, with no IdP call) and redeem it at the IdP token endpoint
    (`grant_type=refresh_token`) via the shared `Nebu.Web.OidcTokenExchange.refresh/2` — the SAME
    HTTP-POST + response-parse + `Nebu.Web.Plugs.OidcPlug.verify_token/2` logic
    `Nebu.Admin.Auth.exchange_refresh_token/1` uses (extracted once, called by both domains — no second
@@ -1093,6 +1094,63 @@ via the permanent public key.
 
 **Compliance key:** A separate Ed25519 keypair in `server_config` (AES-256-GCM encrypted) signs
 compliance export tokens. Survives Elixir restarts (unlike the ephemeral `:nebu_signing_key`).
+
+### Managed Secrets — Versioned, Purpose-Bound, Audited (ADR-033, story secrets-foundation)
+
+Operator-managed secrets are stored and read only through `Nebu.Secrets`; features fetch them by
+`module.function.name`, which must be registered at compile time.
+
+- **Append-only versions:** `secret_versions` rows are never updated in place or deleted. A DB trigger
+  (ADR-031 pattern, `restrict_violation`) allows one transition only (`revoked_at`/`revoked_by` from NULL);
+  UPDATE/DELETE/TRUNCATE otherwise raise, and `nebu_app` has no DELETE grant. There is no delete or purge
+  API; "undo" means revoking back to the newest non-revoked predecessor.
+- **Encryption:** SecretBox v2 (`v2.<kid>.<hex>`, ADR-033 §7). The AAD is a length-prefixed encoding of
+  (domain, name, version) built by one function (`Nebu.Secrets.aad/2`), so a ciphertext copied to another
+  `(name, version)` does not decrypt.
+- **Fingerprint:** keyed HMAC-SHA256 of the plaintext, truncated to 16 lower-hex chars. The key is
+  HKDF-derived (purpose `nebu.secrets.fingerprint.v1`) from the SecretBox keyring; a stored fingerprint
+  matches under every keyring key (`Nebu.Secrets.fingerprint_matches?/2`). It is stored in
+  `secret_versions`, the audit row and `Nebu.Secrets.status/1` only, never in a `Logger` call.
+- **Cache:** the ETS cache holds raw store results (ciphertext, ENV name mapping), never plaintext; decrypt
+  happens per `fetch/1`. Writes invalidate other nodes via `:pg`; a 60 s TTL is the fallback.
+- **Redaction:** `fetch/1` returns `%Nebu.Secrets.Secret{}`. Its `Inspect` and `String.Chars` are redacted;
+  the plaintext is reachable only via `Secret.expose/1`.
+- **Reveal:** `reveal/2` requires `SECRETS_ALLOW_READ=true`, role `compliance` and a non-compliance posture
+  (`NEBU_DEPLOYMENT_POSTURE`, unset = compliance). The `secret_revealed` audit row is written before the
+  plaintext is returned; if that write fails, reveal fails closed (`{:error, :audit_failed}`).
+- **Audit:** `secret_put`, `secret_revoked`, `secret_revealed`, `secret_write_rejected` and
+  `secret_env_conflict` go through `AuditWriter.log/7` with name, version and fingerprint only.
+- **Fail closed:** without a configured root secret, `put/3` and `fetch/1` raise before any DB I/O.
+- **Admin UI (secrets-admin-ui):** `GET /admin/secrets` (list, `admin` or `compliance` session), `GET /admin/secrets/:name/history`
+  (compliance only) and `POST /admin/secrets/:name` (set, plain CSRF-protected POST behind the click gate). The pages are excluded
+  from the admin framed-path set (`unframed_path?/1`). Revoke and reveal are LiveView events; the role is re-checked in the handler.
+  There is no delete route. The reveal control is shown only when `Nebu.Secrets.reveal_enabled?/0` holds (`SECRETS_ALLOW_READ=true`
+  and a non-compliance posture); the role check stays in `reveal/2`. Phoenix's parameter-log filter masks `value` and `secret`
+  parameters, so the set value does not reach the debug log, also on a refused request.
+- **Production state:** until the compliance login follow-up lands, only admin sessions exist. Admins can list and set; history,
+  revoke and reveal are unreachable in production. Reveal must not be enabled (`SECRETS_ALLOW_READ=true`) before the open
+  MEDIUM of the secrets-admin-ui security review is fixed (see `11-risks.md`).
+- **First consumer (media-storage-consumes-secrets, ADR-033 §7.3):** `Nebu.Media.StorageConfig` resolves the S3 credentials
+  (`media.storage.access_key_id`, `media.storage.secret_access_key`, both required) through `Nebu.Secrets.fetch/1` on every
+  operational request; nothing is cached or stored in the storage module, and the settings form shows only their status
+  (`Nebu.Secrets.status/1` plus the binding result) with a link to `/admin/secrets`. The legacy ENV names
+  `NEBU_MEDIA_STORAGE_ACCESS_KEY[_FILE]` / `NEBU_MEDIA_STORAGE_SECRET_KEY[_FILE]` are removed without alias
+  (`SECRETS_VAL_MEDIA_STORAGE_*`, see `07-deployment.md`). A missing or unbound credential fails closed
+  (`:storage_credentials_missing`, `:storage_credentials_unreadable`), never echoing a value.
+- **Credential-to-target binding (AC9): "a signed request only goes out with credentials meant for its host".** The binding is by TIME,
+  not by host. `Nebu.Media.StorageConfig.upsert/2` writes `media_storage_config.target_changed_at` (nullable `TIMESTAMPTZ`, migration
+  000066, set with the database clock `clock_timestamp()` in the same statement, i.e. after the row lock is won) when a save changes `endpoint` or `use_ssl` versus the effective
+  value. Rules: (1) a credential from a DATABASE version applies to the stored target only if the active version's `created_at`
+  (`Nebu.Secrets.status/1`) is at or after `target_changed_at`; `NULL` (no change ever recorded) binds every version; otherwise the
+  request is refused (`:storage_credentials_missing`) and the form says to set the credentials again for the new target; (2) a credential
+  from the ENVIRONMENT applies only to the environment's own target (`NEBU_MEDIA_STORAGE_ENDPOINT` / `_USE_SSL`, compared trimmed and
+  ASCII-downcased; a row without endpoint but with another Use SSL is another target); (3) `test_connection/1` attaches the stored
+  credentials only to the stored target, any other candidate gets no request (`:target_credentials_required`).
+- **Legacy credential import:** the deprecated `media_storage_config.access_key_encrypted` / `secret_key_encrypted` columns (still present,
+  neither read nor written, commented `deprecated` by migration 000066, to be dropped in a follow-up release) are copied once into the
+  Secrets store by `Nebu.Secrets.Migration.StorageCredentials` (boot task after `Nebu.Repo`, every boot, idempotent, advisory-lock
+  serialised, ENV wins, nothing imported once `target_changed_at` is set because the columns then predate the target change).
+  The GDPR erasure inventory above needs no change: these columns hold no per-user data.
 
 ## Audit Logging
 
@@ -1496,6 +1554,7 @@ GDPR erasure (`Nebu.Compliance.UserDeletion.delete_user_keys/3`) physically dele
 - `audit_log`: accountability and legal obligation: append-only, retained 7 years; retained on purpose.
 - `compliance_requests`: requester / approver of compliance accesses: legal obligation; retained on purpose.
 - `oauth_clients`: `approved_by` / `rejected_by` / `revoked_by` of the admin decisions on a client registration: admin accountability record, not data of the erased user; retained on purpose.
+- `secret_versions`: `created_by` / `revoked_by` of the admin put and revoke actions on a secret (module `Nebu.Secrets`): admin accountability record of an append-only ledger (a trigger forbids deleting a row); retained on purpose, holds no data of the erased user (the ciphertext is a secret, not personal data).
 - `war_room_sessions`: `started_by` of admin war-room sessions: admin accountability record; retained on purpose.
 - `admin_temporary_captures`: `started_by` of admin captures: admin accountability record; retained on purpose.
 - `role_overrides`: dormant table (no writer in `server/lib`), `user_id` / `granted_by` of admin role overrides; retained, kept visible for the guard.
@@ -2146,9 +2205,27 @@ from `Nebu.Web.Router`. Key security controls:
   LiveViews (Dashboard, AuditLog, Bootstrap). `style-src 'unsafe-inline'` is required for Phoenix
   LiveView inline transition styles.
 - **OIDC client secret at rest:** `BootstrapLive` encrypts the `oidc_client_secret` with AES-256-GCM
-  before persisting to `server_config` (reuses `Nebu.Media.Crypto`; key = SHA-256 of internal
-  secret; fail-closed when no secret is available). Byte-compatible with the existing Go
-  `admin.EncryptAES256GCM` scheme (shared internal secret, same key derivation).
+  before persisting to `server_config` via `Nebu.Web.SecretBox` (story secretbox-v2: v2 blob
+  `v2.<kid>.<hex>`, HKDF-SHA256 key from the internal secret; legacy v1 SHA-256 blobs still decrypt;
+  fail-closed when no secret is available). Since story secretbox-aad-adoption the blob is AAD-bound to
+  `("server_config.oidc_client_secret", ["oidc_client_secret"])`. Rotation runbook: ADR-033 §7.
+- **SecretBox AAD binding (story secretbox-aad-adoption, ADR-033 §7):** every SecretBox ciphertext outside
+  `secrets` / `secret_versions` is bound to its location. `SecretBox.aad_for/2` builds a length-prefixed,
+  injective AAD (domain + parts) so call sites never concatenate AAD by hand; empty domain or part lists are
+  rejected. Bound locations: Matrix session refresh tokens (`matrix_sessions.oidc_refresh_token`, `user_id` +
+  `device_id`), the admin cookie refresh token (`sub`), and the OIDC client secret (fixed part). A blob copied
+  to another row, session or domain fails to decrypt (confirmed failure: 401 on `/refresh`, fail-closed on the
+  admin cookie). Legacy blobs (v1, v2 without AAD) stay readable at their own location only, through a
+  per-location `legacy_*` fallback for one release, and are rewritten AAD-bound on the next natural write; there
+  is no bulk migration. `SecretBox.rewrap/2` rewraps a v1 blob under a non-empty AAD only with `legacy: true`.
+  **Exception:** the four OAuth modules (`oauth/authorize.ex`, `oauth/account.ex`, `oauth/signing_key_store.ex`,
+  `matrix/oauth_session.ex`) still write without AAD (owner-approved, follow-up story); a test allowlists exactly
+  those files.
+- **Keyring validation at boot:** `Nebu.Application.validate_keyring!/0` refuses to boot on an unreadable
+  `NEBU_INTERNAL_SECRET_PREVIOUS[_FILE]`, a current secret containing a comma or newline, or any current or
+  previous secret shorter than 32 bytes. The error names only the variable and the rule, never the value or path.
+  All root/previous sources pass one normaliser (trim whitespace/newlines; PREVIOUS split on `,` / newline for
+  both env and `_FILE`).
 - **Phoenix.PubSub:** Added to `Nebu.Application` as a child process required by LiveView. Uses
   the `Phoenix.PubSub.PG2` adapter (in-process, no external broker — consistent with ADR-002).
 
@@ -2169,8 +2246,9 @@ always server-controlled and never derived from request headers (Host/X-Forwarde
 
 **Admin silent OIDC token refresh (admin-oidc-session-refresh):** Admin login now requests
 `offline_access` so the IdP returns a `refresh_token`. The RT is encrypted with `Nebu.Web.SecretBox`
-(AES-256-GCM) and stored *inside* the signed admin session cookie — no `admin_sessions` DB row, no
-plaintext RT at rest. On each authenticated HTTP request `Nebu.Admin.Auth.fetch_current_user/2`
+(AES-256-GCM, AAD-bound to the admin subject `sub` since story secretbox-aad-adoption; a cookie blob taken from
+another admin fails closed to the login redirect) and stored *inside* the signed admin session cookie — no
+`admin_sessions` DB row, no plaintext RT at rest. On each authenticated HTTP request `Nebu.Admin.Auth.fetch_current_user/2`
 silently refreshes within a 120 s pre-expiry window: it exchanges the stored RT at the token endpoint,
 re-verifies the new `id_token` via `OidcPlug.verify_token`, **re-evaluates the admin-group gate on the
 refreshed claims** (a revoked admin loses access on the next refresh), recomputes

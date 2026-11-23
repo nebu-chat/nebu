@@ -67,13 +67,13 @@ defmodule Nebu.Matrix.EventDispatcher.ValidateTokenTest do
     Application.put_env(:event_dispatcher, :profile_db_module, NoOpProfileDB)
 
     # Create ETS spy table for profile upsert assertions.
-    if :ets.info(:validate_token_spy) != :undefined, do: :ets.delete(:validate_token_spy)
+    Nebu.Test.Ets.delete_if_present(:validate_token_spy)
     :ets.new(:validate_token_spy, [:named_table, :public, :set])
 
     on_exit(fn ->
       Application.delete_env(:session_manager, :validator_module)
       Application.delete_env(:event_dispatcher, :profile_db_module)
-      if :ets.info(:validate_token_spy) != :undefined, do: :ets.delete(:validate_token_spy)
+      Nebu.Test.Ets.delete_if_present(:validate_token_spy)
     end)
 
     :ok

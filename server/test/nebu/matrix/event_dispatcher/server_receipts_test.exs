@@ -130,9 +130,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerReceiptsTest do
     # Create ETS tables for FakeRoomDB and FakeReceiptDB.
     # Guard against stale tables from --watch reruns.
     Enum.each([:receipts_test_room_db, :receipts_test_receipt_db], fn table ->
-      if :ets.info(table) != :undefined do
-        :ets.delete(table)
-      end
+      Nebu.Test.Ets.delete_if_present(table)
     end)
 
     :ets.new(:receipts_test_room_db, [:named_table, :public, :set])
@@ -152,9 +150,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerReceiptsTest do
     end
 
     # Clear :NebuTxnDedup between tests.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
@@ -162,14 +158,10 @@ defmodule Nebu.Matrix.EventDispatcher.ServerReceiptsTest do
       Application.delete_env(:event_dispatcher, :server_name)
 
       Enum.each([:receipts_test_room_db, :receipts_test_receipt_db], fn table ->
-        if :ets.info(table) != :undefined do
-          :ets.delete(table)
-        end
+        Nebu.Test.Ets.delete_if_present(table)
       end)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

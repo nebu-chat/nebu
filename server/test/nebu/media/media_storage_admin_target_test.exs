@@ -21,10 +21,12 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
   use ExUnit.Case, async: false
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.Storage
   alias Nebu.Media.StorageAdminTargetSupport, as: T
   alias Nebu.Media.StorageConfig
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   @access_key "SAVEDAKIDCANARY0001"
   @secret_key "saved-secret-canary-0001"
@@ -33,6 +35,9 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
   setup do
     T.isolate!()
     T.install_env(%{})
+    # the credentials of a saved target: database versions in Nebu.Secrets (they apply to any saved target without a
+    # recorded target change). Tests of the environment's own target install ENV credentials with SS.env_secrets!/1.
+    SS.db_credentials!(@access_key, @secret_key)
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
     {:ok, decoy: decoy}
@@ -50,9 +55,7 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
           use_ssl: false,
           region: @region,
           bucket: "saved-bucket",
-          archive_bucket: "saved-archive-bucket",
-          access_key: @access_key,
-          secret_key: @secret_key
+          archive_bucket: "saved-archive-bucket"
         },
         extra
       )
@@ -150,7 +153,8 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
     test "with no saved row and no env values, all five operations use minio:9000, nebu-media and nebu-media-archive" do
       T.use_recording_client!()
       T.install_row(nil)
-      T.install_env(%{"NEBU_MEDIA_STORAGE_ACCESS_KEY" => "ENVAKIDCANARY0002", "NEBU_MEDIA_STORAGE_SECRET_KEY" => "env-secret-canary-0002"})
+      T.install_env(%{})
+      SS.env_secrets!(%{akid: "ENVAKIDCANARY0002", secret: "env-secret-canary-0002"})
 
       for {name, fun, expect} <- T.operations() do
         result = fun.()
@@ -181,10 +185,10 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
         "NEBU_MEDIA_STORAGE_USE_SSL" => "false",
         "NEBU_MEDIA_STORAGE_BUCKET" => "env-bucket",
         "NEBU_MEDIA_STORAGE_ARCHIVE_BUCKET" => "env-archive-bucket",
-        "NEBU_S3_REGION" => "env-region-2",
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "ENVAKIDCANARY0002",
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => "env-secret-canary-0002"
+        "NEBU_S3_REGION" => "env-region-2"
       })
+
+      SS.env_secrets!(%{akid: "ENVAKIDCANARY0002", secret: "env-secret-canary-0002"})
 
       # config/runtime.exs derives the two bucket names from the same variables at boot
       T.put_env_scoped(:nebu_http, :media_bucket, "env-bucket")
@@ -245,9 +249,9 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
       end
     end
 
-    test "a partial saved row (endpoint and credentials only) takes bucket, archive bucket and region from the environment" do
+    test "a partial saved row (endpoint only, credentials from Nebu.Secrets) takes bucket, archive bucket and region from the environment" do
       saved = T.start_stub(tag: :saved)
-      T.install_row(T.saved_row(%{endpoint: T.endpoint(saved), access_key: @access_key, secret_key: @secret_key}))
+      T.install_row(T.saved_row(%{endpoint: T.endpoint(saved)}))
 
       T.install_env(%{
         "NEBU_MEDIA_STORAGE_BUCKET" => "env-bucket",
@@ -270,7 +274,7 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
       assert_decoy_untouched()
     end
 
-    test "credentials come from the NEBU_MEDIA_STORAGE_*_FILE secret files (they win over the plain variables) when nothing is saved" do
+    test "credentials come from the SECRETS_VAL_MEDIA_STORAGE_*_FILE secret files (they win over the plain variables) when nothing is saved" do
       stub = T.start_stub(tag: :saved)
       key_file = T.write_secret_file!("FILEAKIDCANARY0006")
       secret_file = T.write_secret_file!("file-secret-canary-0006")
@@ -278,12 +282,10 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
 
       T.install_env(%{
         "NEBU_MEDIA_STORAGE_ENDPOINT" => T.endpoint(stub),
-        "NEBU_S3_REGION" => "file-region-6",
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY_FILE" => key_file,
-        "NEBU_MEDIA_STORAGE_SECRET_KEY_FILE" => secret_file,
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "PLAINVALUELOSES0006",
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => "plain-value-loses-0006"
+        "NEBU_S3_REGION" => "file-region-6"
       })
+
+      SS.env_secrets!(%{akid_file: key_file, secret_file: secret_file, akid: "PLAINVALUELOSES0006", secret: "plain-value-loses-0006"})
 
       assert :ok = Storage.put("obj-put", "x")
 
@@ -293,7 +295,7 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
   end
 
   describe "the saved row wins over every environment value" do
-    test "endpoint, bucket, archive bucket, region and credentials of the row are used although the environment sets all of them" do
+    test "endpoint, bucket, archive bucket and region of the row are used (credentials: Nebu.Secrets) although the environment sets all of them" do
       saved = T.start_stub(tag: :saved)
       env_stub = T.start_stub(tag: :env_stub)
       T.install_row(row(saved))
@@ -302,9 +304,7 @@ defmodule Nebu.Media.MediaStorageAdminTargetTest do
         "NEBU_MEDIA_STORAGE_ENDPOINT" => T.endpoint(env_stub),
         "NEBU_MEDIA_STORAGE_BUCKET" => "env-bucket",
         "NEBU_MEDIA_STORAGE_ARCHIVE_BUCKET" => "env-archive-bucket",
-        "NEBU_S3_REGION" => "env-region-2",
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => "ENVAKIDCANARY0002",
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => "env-secret-canary-0002"
+        "NEBU_S3_REGION" => "env-region-2"
       })
 
       T.put_env_scoped(:nebu_http, :media_bucket, "env-bucket")

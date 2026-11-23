@@ -551,7 +551,7 @@ defmodule Nebu.Matrix.HttpPublic do
         # (issued-at) when the IdP does not emit auth_time. A token refresh copies
         # this verbatim (rotate_tokens) — only a fresh login sets it.
         auth_time: login_auth_time(claims),
-        oidc_refresh_token: Nebu.Web.SecretBox.encrypt(oidc_refresh_token)
+        oidc_refresh_token: encrypt_session_rt(oidc_refresh_token, user_id, device_id)
       })
 
     Logger.info("matrix session created", user_id: user_id, device_id: device_id)
@@ -757,7 +757,7 @@ defmodule Nebu.Matrix.HttpPublic do
         refresh_denied(conn)
 
       {:ok, sess, mode} ->
-        case revalidate_with_idp(sess) do
+        case revalidate_and_migrate(sess) do
           {:ok, fresh_claims, new_oidc_rt} ->
             do_rotate(conn, refresh_token, sess, mode, fresh_claims, new_oidc_rt)
 
@@ -804,16 +804,70 @@ defmodule Nebu.Matrix.HttpPublic do
   @doc false
   @spec revalidate_with_idp(map()) ::
           {:ok, map(), String.t() | nil} | {:error, term()}
-  def revalidate_with_idp(%{oidc_refresh_token: enc_rt} = sess)
-      when is_binary(enc_rt) and enc_rt != "" do
-    with {:ok, plaintext_rt} <- Nebu.Web.SecretBox.decrypt(enc_rt),
-         {:ok, claims, new_rt} <- exchange_oidc_refresh_token(plaintext_rt),
-         :ok <- check_still_active(sess.user_id, claims) do
+  def revalidate_with_idp(sess) do
+    with {:ok, claims, new_rt, _legacy_plaintext} <- redeem_stored_rt(sess) do
       {:ok, claims, new_rt}
     end
   end
 
-  def revalidate_with_idp(_sess), do: {:error, :no_oidc_refresh_token}
+  # Same as `revalidate_with_idp/1` for the callers that WRITE the session row back
+  # (`/refresh` rotation, `RefreshWorker.extend/3`): when the stored blob was a legacy
+  # (no-AAD) one and the IdP did not rotate the refresh token, the returned third element
+  # is the (still valid) old refresh token in plaintext, so the caller's next natural write
+  # stores it AAD-bound (lazy migration, secretbox-aad-adoption AC5). A provider-rotated
+  # token always wins. The plaintext only ever flows into `encrypt_session_rt/3`.
+  @doc false
+  @spec revalidate_and_migrate(map()) :: {:ok, map(), String.t() | nil} | {:error, term()}
+  def revalidate_and_migrate(sess) do
+    with {:ok, claims, new_rt, legacy_plaintext} <- redeem_stored_rt(sess) do
+      if is_binary(new_rt) and new_rt != "",
+        do: {:ok, claims, new_rt},
+        else: {:ok, claims, legacy_plaintext}
+    end
+  end
+
+  defp redeem_stored_rt(%{oidc_refresh_token: enc_rt, user_id: user_id, device_id: device_id} = sess)
+       when is_binary(enc_rt) and enc_rt != "" do
+    with {:ok, plaintext_rt, legacy?} <- decrypt_session_rt(enc_rt, user_id, device_id),
+         {:ok, claims, new_rt} <- exchange_oidc_refresh_token(plaintext_rt),
+         :ok <- check_still_active(sess.user_id, claims) do
+      {:ok, claims, new_rt, if(legacy?, do: plaintext_rt, else: nil)}
+    end
+  end
+
+  defp redeem_stored_rt(_sess), do: {:error, :no_oidc_refresh_token}
+
+  # ── matrix_sessions.oidc_refresh_token AAD (story secretbox-aad-adoption, AC2/AC5) ──
+  # Bound to (user_id, device_id): stable across access/refresh token rotation.
+
+  @session_rt_domain "matrix_sessions.oidc_refresh_token"
+
+  @doc false
+  @spec encrypt_session_rt(String.t(), String.t(), String.t()) :: String.t()
+  def encrypt_session_rt(plaintext, user_id, device_id) do
+    Nebu.Web.SecretBox.encrypt(plaintext, aad: session_rt_aad(user_id, device_id))
+  end
+
+  defp session_rt_aad(user_id, device_id),
+    do: Nebu.Web.SecretBox.aad_for(@session_rt_domain, [user_id, device_id])
+
+  # `{:ok, plaintext, legacy?}` | `{:error, :decrypt_failed}`. AAD-bound first; only on a
+  # confirmed failure the per-location legacy no-AAD fallback.
+  defp decrypt_session_rt(enc_rt, user_id, device_id) do
+    case Nebu.Web.SecretBox.decrypt(enc_rt, aad: session_rt_aad(user_id, device_id)) do
+      {:ok, plaintext} -> {:ok, plaintext, false}
+      {:error, :decrypt_failed} -> legacy_decrypt_session_rt(enc_rt)
+    end
+  end
+
+  # LEGACY (read-compat for one release): blobs written before AAD adoption (v1, v2 with empty
+  # AAD) have no location binding. Delete this function and its call above in a later release.
+  defp legacy_decrypt_session_rt(enc_rt) do
+    case Nebu.Web.SecretBox.decrypt_legacy(enc_rt, @session_rt_domain) do
+      {:ok, plaintext} -> {:ok, plaintext, true}
+      {:error, :decrypt_failed} -> {:error, :decrypt_failed}
+    end
+  end
 
   # code-review cycle-1 MAJOR fix: TokenValidator.validate/4 is NOT read-only —
   # Postgres.validate/4 has a `signing_key_id: nil` branch (an existing user not
@@ -893,7 +947,7 @@ defmodule Nebu.Matrix.HttpPublic do
         new_refresh_token: Nebu.Matrix.Session.MatrixSessionStore.generate_opaque_token(),
         new_expires_at: new_expires_at
       }
-      |> maybe_put_new_oidc_rt(new_oidc_rt)
+      |> maybe_put_new_oidc_rt(new_oidc_rt, sess)
 
     rotate_attempt(conn, refresh_token, sess, mode, base_params, @refresh_race_retries)
   end
@@ -982,12 +1036,16 @@ defmodule Nebu.Matrix.HttpPublic do
   end
 
   # Encrypts a provider-rotated OIDC RT and threads it into `rotate_tokens/1` params.
-  @spec maybe_put_new_oidc_rt(map(), String.t() | nil) :: map()
-  defp maybe_put_new_oidc_rt(params, new_rt) when is_binary(new_rt) and new_rt != "" do
-    Map.put(params, :new_oidc_refresh_token, Nebu.Web.SecretBox.encrypt(new_rt))
+  @spec maybe_put_new_oidc_rt(map(), String.t() | nil, map()) :: map()
+  defp maybe_put_new_oidc_rt(params, new_rt, sess) when is_binary(new_rt) and new_rt != "" do
+    Map.put(
+      params,
+      :new_oidc_refresh_token,
+      encrypt_session_rt(new_rt, sess.user_id, sess.device_id)
+    )
   end
 
-  defp maybe_put_new_oidc_rt(params, _no_new_rt), do: params
+  defp maybe_put_new_oidc_rt(params, _no_new_rt, _sess), do: params
 
   # Destroyed / unknown session: 401 M_UNKNOWN_TOKEN WITHOUT soft_logout (spec: a
   # missing/false soft_logout tells the client to discard its persisted state,

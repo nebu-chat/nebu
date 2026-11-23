@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-05T13:17:15Z",
-  "generator": "bmad-maintain-arc42 skill (delta update for the phase-2 gate-closing stories of epic oauth-broker: Nebu.Web.ClientIP / trusted proxy CIDRs, consent step, refresh lease, revoke_client cascade, admin re-auth + BrowserPost, per-device legacy logout, Nebu.Web.Unrecognized, config cache (ADR-020 exception), signing key rotation; 05 building blocks, 06 runtime views, 07 deployment (preconditions table, manual verification before activation, topology), 08 concepts, 11 risks (accepted / deferred, gate (s) re-scoped); ADR-033 Phase 2 summary; docs only, oauth_enabled stays false)",
+  "generated_at": "2026-11-16T09:12:11Z",
+  "generator": "bmad-maintain-arc42 skill (delta update for story secrets-module/secretbox-aad-adoption: 05 building blocks (AAD-bound oidc_client_secret, Nebu.Application.validate_keyring!/0 boot check), 08 concepts (SecretBox AAD binding for matrix_sessions / admin cookie / OIDC client secret, legacy read-compat, keyring validation, OAuth-module exception), 11 risks (OAuth AAD follow-up, legacy fallback removal); 06, 09 and ADR-033 not changed)",
   "source_artifacts": [
     "_bmad-output/planning-artifacts/architecture.md",
     "_bmad-output/planning-artifacts/prd.md",
@@ -83,7 +83,12 @@
     "docs/architecture/adr/ADR-033-authorization-server-broker-model.md",
     "docs/stories/oauth-broker/security-reports/epic-oauth-broker-security-review-gate3-2026-10-13.md",
     "docs/stories/oauth-broker/legacy-sso-redirect-confirmation.md",
-    "docs/stories/oauth-broker/client-ip-misconfiguration-warnings.md"
+    "docs/stories/oauth-broker/client-ip-misconfiguration-warnings.md",
+    "docs/stories/secrets-module/03-secrets-admin-ui.md",
+    "docs/stories/secrets-module/follow-ups.md",
+    "docs/stories/secrets-module/security-reports/secrets-admin-ui-security-review-2026-11-13.md",
+    "docs/stories/secrets-module/04-media-storage-consumes-secrets.md",
+    "docs/stories/secrets-module/security-reports/media-storage-consumes-secrets-security-review-2026-11-15.md"
   ],
   "files": {
     "docs/architecture/README.md": {
@@ -112,7 +117,7 @@
     },
     "docs/architecture/05-building-blocks.md": {
       "editable": false,
-      "generated_at": "2026-11-05T13:17:15Z",
+      "generated_at": "2026-11-16T09:12:11Z",
       "source": "docs/stories/oauth-broker/client-ip-misconfiguration-warnings.md (prior delta: docs/stories/oauth-broker/legacy-sso-redirect-confirmation.md (prior delta: docs/stories/matrix-spec-gaps/room-tags.md (prior delta: docs/stories/matrix-spec-gaps/room-account-data-and-read-markers.md (prior delta: docs/stories/bugfix/fix-matrix-client-v1-media-download-thumbnail-routes/fix-matrix-client-v1-media-download-thumbnail-routes.md (prior delta: docs/stories/media-securi)))",
       "arc42_section": "05 Building Block View"
     },
@@ -124,13 +129,13 @@
     },
     "docs/architecture/07-deployment.md": {
       "editable": false,
-      "generated_at": "2026-11-05T13:17:15Z",
+      "generated_at": "2026-11-13T12:33:53Z",
       "source": "_bmad-output/planning-artifacts/architecture.md",
       "arc42_section": "07 Deployment View"
     },
     "docs/architecture/08-concepts.md": {
       "editable": false,
-      "generated_at": "2026-11-05T13:17:15Z",
+      "generated_at": "2026-11-16T09:12:11Z",
       "source": "docs/stories/oauth-broker/client-ip-misconfiguration-warnings.md (prior delta: docs/stories/oauth-broker/legacy-sso-redirect-confirmation.md (prior delta: docs/stories/matrix-spec-gaps/room-tags.md (prior delta: docs/stories/matrix-spec-gaps/room-account-data-and-read-markers.md (prior delta: docs/stories/enhanced-logging/war-room-dedicated-page.md))))",
       "arc42_section": "08 Cross-cutting Concepts"
     },
@@ -148,7 +153,7 @@
     },
     "docs/architecture/11-risks.md": {
       "editable": false,
-      "generated_at": "2026-10-13T12:06:34Z",
+      "generated_at": "2026-11-16T09:12:11Z",
       "source": "_bmad-output/implementation-artifacts/sprint-status.yaml",
       "arc42_section": "11 Risks and Technical Debt"
     },

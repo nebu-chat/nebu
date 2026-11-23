@@ -1,0 +1,20 @@
+test(secrets-module): stop the RefreshWorker from deleting the sessions of running tests (test-flake-hardening-rw)
+
+The mid-test 401 M_UNKNOWN_TOKEN seen in RoomKeysBudgetHttpTest, MembershipWriteLimits AC3(d) and RoomKeysLimits (REAL cap) is the
+Nebu.Matrix.Session.RefreshWorker: it runs in the test VM, selects every legacy session with expires_at <= now + lookahead (3600 s) and, for a
+session without an IdP refresh token, treats :no_oidc_refresh_token as a confirmed rejection and hard-deletes the row. legacy_session!/3
+created its sessions with expires_at = now + 3600 s, i.e. inside that window from the first second, so a test that was running when a
+5-minute cycle fired lost its token. Reproduced: the three files with NEBU_MATRIX_REFRESH_WORKER_INTERVAL_MS=100 went 72/72 -> 54/72
+(18 x M_UNKNOWN_TOKEN, 207 worker deletions); after the fix 77/77 including the new pin file.
+
+- Nebu.OAuth.TestSupport.default_session_expires_at/0: default expiry of legacy_session!/3 lies lookahead + 3600 s ahead, capped by the
+  session TTL (limitation for TTL <= lookahead documented); moderation_test_support, matrix_session_store_test, device_keys_test and
+  oidc_plug_lookup_failure_test use the shared helper instead of their own 3600 s default.
+- test_hygiene/refresh_worker_session_isolation_test.exs: red reproduction (one deterministic worker cycle, no sleep), control test and a
+  contract pin that fails when the default falls back into the worker window.
+- Item 6: MatrixClientCompatTest (new victim of the shared per-IP /sync bucket, 9 x 429 in a full run) adopts isolate_rate_limits!/0,
+  pinned in victim_isolation_contract_test.exs.
+- follow-ups.md: the three 401 entries are resolved; five new load-dependent failures of the final full run (4 plan-dependent rows-read tests,
+  1 unguarded ETS delete) and the list of /sync modules without isolation are recorded as open.
+
+Test-only: no change in server/lib. Final full run (fresh volume): 14485/14492, no M_UNKNOWN_TOKEN failure.

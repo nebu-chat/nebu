@@ -63,7 +63,7 @@ defmodule Nebu.Matrix.SyncTokenPerDeviceDispatcherTest do
   end
 
   setup_all do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
     :ok
   end

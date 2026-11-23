@@ -87,6 +87,16 @@ defmodule Nebu.Admin.Router do
     plug Nebu.Admin.Auth, :fetch_current_user
   end
 
+  # secrets-module/secrets-admin-ui (AC5): the Secrets pages accept an `admin` OR a `compliance` session (not the plain
+  # `:require_admin` gate); everybody else gets 403. The history page (and revoke) is compliance-only.
+  pipeline :secrets_access do
+    plug Nebu.Admin.SecretsAccess, :gate
+  end
+
+  pipeline :secrets_compliance do
+    plug Nebu.Admin.SecretsAccess, :compliance
+  end
+
   # HTML for every admin route. The OAuth registration list additionally answers
   # `Accept: application/json` (story oauth-metadata-dcr-admin-approval, "JSON API" of the admin
   # list); no other admin route changes its accepted formats.
@@ -127,9 +137,12 @@ defmodule Nebu.Admin.Router do
 
   defp unframed_path?(["admin", "oauth" | _]), do: true
   defp unframed_path?(["admin", "config"]), do: true
+  # secrets-admin-ui: the Secrets page carries the set forms and the (once-shown) reveal output; never framable, never cached
+  defp unframed_path?(["admin", "secrets" | _]), do: true
   # story admin-forms-gate-sweep: the media settings page holds the marker forms of the media policy and the storage target (and the test connection)
   defp unframed_path?(["admin", "media", "settings" | _]), do: true
   defp unframed_path?(["admin", "config", segment]) when segment in @config_unframed_segments, do: true
+  defp unframed_path?(["admin", "config", "role-mapping", "compliance"]), do: true
   defp unframed_path?(_path_info), do: false
 
   defp admin_csp(conn, _opts) do
@@ -264,6 +277,8 @@ defmodule Nebu.Admin.Router do
     # Role mapping
     get "/config/role-mapping", RoleMappingController, :index
     post "/config/role-mapping", RoleMappingController, :update
+    # compliance claim (story compliance-admin-login): the same page, the same marker, its own POST
+    post "/config/role-mapping/compliance", RoleMappingController, :update_compliance
 
     # Compliance
     get "/compliance", ComplianceController, :index
@@ -334,6 +349,29 @@ defmodule Nebu.Admin.Router do
       # is a static path segment (no handle_params/3 needed), same contract as
       # LogsLive.WarRoom's :show action.
       live "/media/:media_id", MediaLive.Detail, :show
+    end
+  end
+
+  # ── Secrets (secrets-module/secrets-admin-ui, ADR-033 section 4) ───────────────────────────────────────────
+  # Behind the secrets gate (admin or compliance session), NOT behind :require_admin. There is NO delete route and
+  # no plain HTTP route for revoke / reveal (LiveView events, role re-checked in the handler). Set is a plain
+  # CSRF-protected POST so the value never travels in LiveView frames.
+  scope "/admin", Nebu.Admin do
+    pipe_through [:browser, :secrets_access]
+
+    post "/secrets/:name", SecretsController, :put
+
+    live_session :admin_secrets, on_mount: {Nebu.Admin.SecretsAccess, :require_secrets_role} do
+      live "/secrets", SecretsLive, :index
+    end
+
+    scope "/" do
+      pipe_through :secrets_compliance
+
+      live_session :admin_secrets_history,
+        on_mount: [{Nebu.Admin.SecretsAccess, :require_secrets_role}, {Nebu.Admin.SecretsAccess, :require_compliance}] do
+        live "/secrets/:name/history", SecretsLive, :history
+      end
     end
   end
 end

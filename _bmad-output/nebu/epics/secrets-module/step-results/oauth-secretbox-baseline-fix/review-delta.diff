@@ -1,0 +1,131 @@
+diff --git a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+index 60a1d65a..c1d238b3 100644
+--- a/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
++++ b/_bmad-output/nebu/epics/secrets-module/pipeline-state.yaml
+@@ -1,5 +1,6 @@
+ # Nebu Pipeline State - written by nebu-pipeline, read by all nebu agents.
+ # last_updated: 2026-11-22
++# [oauth-secretbox-baseline-fix] 2026-11-22T12:55Z code-review → 1 MINOR → cycle 1
+ # [oauth-secretbox-baseline-fix] 2026-11-22T12:36Z dev-story -> authorize.ex + account.ex rescue of the IdP step (server_error / unavailable), stale T18 regex; 3 target files 130 passed, new account test red on old code
+ # [oauth-secretbox-baseline-fix] 2026-11-22T12:28Z bug run started; tests exist and are red (AC13/T18 stale regex, AC6/D19 real regression)
+ # [test-flake-hardening-perf] 2026-11-21T18:54Z security-review skipped (test-only, sec_prescan 0 candidates); arc42 skipped; commit -> 31c542e7 (19 planner/rows-read tests in the :perf chunk with PerfLimits two-level limits + skip guard, make test-perf per file, pin; full default run 14522/14524 = only the 2 pre-existing)
+@@ -259,11 +260,11 @@
+ # [secretbox-v2] 2026-10-16T07:09Z classify -> matrix=false ui=false security_review=required; oracle-gate skipped (no Matrix)
+ # [secretbox-v2] 2026-10-16T07:09Z pipeline started (create-story skipped, story exists)
+ story: "oauth-secretbox-baseline-fix"
+-current_step: "ci-gate"
++current_step: "dev-story"
+ completed:
+   - atdd
+   - test-review
+   - dev-story
+-cycle_count: 0
++cycle_count: 1
+ blocked_reason: null
+-last_updated: "2026-11-22T12:36Z"
++last_updated: "2026-11-22T12:55Z"
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/code-review-findings.md b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/code-review-findings.md
+new file mode 100644
+index 00000000..fb670982
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/code-review-findings.md
+@@ -0,0 +1,10 @@
++# code-review — cycle 0
++INFO | review-prescan.md | Prescan emitted no MAJOR/MINOR/HINT lines (header only) | -
++MINOR | server/lib/nebu/oauth/authorize.ex:629-635, server/lib/nebu/oauth/account.ex:615-621 | Bare `rescue _ -> :error` drops the exception type, and the log line says "no internal secret?" for every cause. The rescue also catches File.Error (unreadable NEBU_INTERNAL_SECRET_FILE), FunctionClauseError/KeyError from discovery parsing and real code defects, so any of these shows up as a misleading "no internal secret?" error with no clue to the real cause. No secret leaks: nothing from the exception is logged | Rescue as `e ->` and log only `inspect(e.__struct__)`, the way Nebu.Matrix.idp_complete_login/4 already does (matrix.ex:178-184). Use neutral wording ("IdP resolution raised <Struct>"). Keep the :error mapping
++INFO | server/lib/nebu/oauth/authorize.ex:629 | The rescue does not catch exits, unlike idp_complete_login, which has `catch :exit`. The authorize leg runs OidcMetadata.fetch (discovery), so a timed-out call underneath would still 500. This is a pre-existing class outside the Trap-9 scope of the brief | Optional: add `catch :exit, _ -> :error` for parity with idp_complete_login
++INFO | server/lib/nebu/matrix/sso_login.ex:386 | Root cause is that oauth_idp_authorize_location calls oidc_config/0, which decrypts the client secret even though building the authorize URL never uses it. The brief forbids touching SsoLogin, so the caller-side rescue is the accepted minimal fix | Follow-up: an issuer/client_id-only config read for the authorize leg would remove the decrypt from this path completely
++INFO | server/lib/nebu/oauth/authorize.ex:400, server/lib/nebu/oauth/account.ex:702 | Callback legs checked: both go through Nebu.Matrix.idp_complete_login/4, which already rescues and catches exits, so a raise from SecretBox becomes :idp_unavailable and then temporarily_unavailable. No 500. No further OAuth/account caller of idp_authorize_location, oidc_config or decrypt_secret exists. OAuth token refresh (oauth_refresh_session) does not contact the IdP | -
++INFO | server/lib/nebu/matrix/sso_login.ex:85,453,296; server/lib/nebu/matrix/http_public.ex:920 | Without a key, the legacy Matrix SSO paths (/login/sso/redirect, the SSO callback, the m.login.sso UIA fallback) and the Matrix /refresh path (oidc_config_for_refresh) still raise and return 500. They are not OAuth/account endpoints, and the boot-time keyring check makes the state reachable only through misconfiguration or tests | Record as a follow-up if "never a 500 without a key" must hold server-wide
++INFO | server/test/nebu/oauth/oauth_account_test.exs:198-211 | State restore is complete. Env vars are put back only when they were set before, and none are newly set. :admin_secret_at_rest is restored by the on_exit of T.setup_idp! (@idp_keys in oauth_test_support.exs:782-791). The module runs async: false. The test mirrors the sibling delegation test (oauth_idp_delegation_test.exs:304-318). The count check on oauth_account_login_requests is global rather than per-client, which is acceptable under async: false | -
++INFO | server/test/nebu/oauth/oauth_account_test.exs:198 | No test pins the new Logger.error lines in either module, and no test checks that the IdP is never contacted beyond the absence of a row. The 503 response and the unchanged row count are the observable contract and are covered | Optional: capture_log assertion on the new line
++INFO | server/test/nebu/oauth/oauth_signing_keys_test.exs:137 | The v2 regex matches the documented format "v2." <> 8-hex kid <> "." <> hex. The test intent (a SecretBox blob, not plaintext) is kept, and the decrypt with AAD follows | -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.digest b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.digest
+new file mode 100644
+index 00000000..a24cbc53
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.digest
+@@ -0,0 +1,4 @@
++VERDICT: CLEAN
++COUNTS: major=0 minor=0 hints=0
++REPORT: _bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.md
++TOP: -
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.md b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.md
+new file mode 100644
+index 00000000..71e5a58b
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/review-prescan.md
+@@ -0,0 +1,2 @@
++# review-prescan — 71 added lines, 6 changed files, last shipped migration 000067
++
+diff --git a/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/reviewed-tree.txt b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/reviewed-tree.txt
+new file mode 100644
+index 00000000..70090d44
+--- /dev/null
++++ b/_bmad-output/nebu/epics/secrets-module/step-results/oauth-secretbox-baseline-fix/reviewed-tree.txt
+@@ -0,0 +1 @@
++e2ef8f09c6dcf777dad5f108a1904d1b931ddd4b
+diff --git a/server/lib/nebu/oauth/account.ex b/server/lib/nebu/oauth/account.ex
+index 5180e8ca..413dbf2d 100644
+--- a/server/lib/nebu/oauth/account.ex
++++ b/server/lib/nebu/oauth/account.ex
+@@ -595,7 +595,7 @@ defmodule Nebu.OAuth.Account do
+         unavailable(conn)
+ 
+       {:idp, :error} ->
+-        Logger.error("OAuth account: IdP resolution failed unexpectedly (no internal secret?)")
++        Logger.error("OAuth account: IdP resolution raised (a missing internal secret is one possible cause)")
+         unavailable(conn)
+ 
+       {:encrypt, :error} ->
+@@ -614,10 +614,17 @@ defmodule Nebu.OAuth.Account do
+ 
+   # The IdP client secret is read through SecretBox, which fails closed (raises) without an internal secret
+   # (Trap 9): never a 500, and never an IdP request with an empty secret => `:error` => `unavailable`.
++  # Only the exception type is logged (never the message).
+   defp idp_location(conn, state) do
+     Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: nil})
+   rescue
+-    _ -> :error
++    e ->
++      Logger.warning("OAuth account: IdP resolution raised #{inspect(e.__struct__)}")
++      :error
++  catch
++    :exit, _reason ->
++      Logger.warning("OAuth account: IdP resolution exited")
++      :error
+   end
+ 
+   defp unavailable(conn), do: AccountPages.send_error(conn, 503, "unavailable", retry_after: @unavailable_retry_after_s)
+diff --git a/server/lib/nebu/oauth/authorize.ex b/server/lib/nebu/oauth/authorize.ex
+index 987932d4..cc9a1219 100644
+--- a/server/lib/nebu/oauth/authorize.ex
++++ b/server/lib/nebu/oauth/authorize.ex
+@@ -274,7 +274,7 @@ defmodule Nebu.OAuth.Authorize do
+         fail.("temporarily_unavailable")
+ 
+       {:idp, :error} ->
+-        Logger.error("OAuth authorize: IdP resolution failed unexpectedly (no internal secret?) client_id=#{client.client_id}")
++        Logger.error("OAuth authorize: IdP resolution raised (a missing internal secret is one possible cause) client_id=#{client.client_id}")
+         fail.("server_error")
+ 
+       {:encrypt, :error} ->
+@@ -628,10 +628,17 @@ defmodule Nebu.OAuth.Authorize do
+ 
+   # The IdP client secret is read through SecretBox, which fails closed (raises) without an internal secret
+   # (Trap 9): never a 500, but also never an IdP request with an empty secret => `:error` => `server_error`.
++  # Only the exception type is logged (never the message).
+   defp idp_location(conn, state, prompt) do
+     Nebu.Matrix.idp_authorize_location(conn, %{state: state, prompt: prompt})
+   rescue
+-    _ -> :error
++    e ->
++      Logger.warning("OAuth authorize: IdP resolution raised #{inspect(e.__struct__)}")
++      :error
++  catch
++    :exit, _reason ->
++      Logger.warning("OAuth authorize: IdP resolution exited")
++      :error
+   end
+ 
+   # SecretBox raises without an internal secret (Trap 9): never a 500.

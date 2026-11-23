@@ -106,9 +106,7 @@ defmodule Nebu.Matrix.EventDispatcher.ServerGetRoomStateSystemTest do
   setup do
     # Create ETS table for FakeRoomDB.
     # Guard against stale tables from --watch reruns.
-    if :ets.info(:get_room_state_system_test_db) != :undefined do
-      :ets.delete(:get_room_state_system_test_db)
-    end
+    Nebu.Test.Ets.delete_if_present(:get_room_state_system_test_db)
 
     :ets.new(:get_room_state_system_test_db, [:named_table, :public, :set])
 
@@ -128,22 +126,16 @@ defmodule Nebu.Matrix.EventDispatcher.ServerGetRoomStateSystemTest do
     end
 
     # Clear :NebuTxnDedup between tests.
-    if :ets.whereis(:NebuTxnDedup) != :undefined do
-      :ets.delete_all_objects(:NebuTxnDedup)
-    end
+    Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
 
     on_exit(fn ->
       Application.delete_env(:room_manager, :db_module)
       Application.delete_env(:event_dispatcher, :messages_db_module)
       Application.delete_env(:event_dispatcher, :server_name)
 
-      if :ets.info(:get_room_state_system_test_db) != :undefined do
-        :ets.delete(:get_room_state_system_test_db)
-      end
+      Nebu.Test.Ets.delete_if_present(:get_room_state_system_test_db)
 
-      if :ets.whereis(:NebuTxnDedup) != :undefined do
-        :ets.delete_all_objects(:NebuTxnDedup)
-      end
+      Nebu.Test.Ets.clear_if_present(:NebuTxnDedup)
     end)
 
     :ok

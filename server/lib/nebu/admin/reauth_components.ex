@@ -11,7 +11,7 @@ defmodule Nebu.Admin.ReauthComponents do
   attr :reauth, :map, required: true
   attr :id, :string, required: true
   attr :class, :string, default: "mt-2 text-sm text-base-content/70"
-  attr :keys, :boolean, default: false, doc: "the storage target: the access key and the secret key are never filled in (said in both states)"
+  attr :keys, :boolean, default: false, doc: "the storage target: says that Test Connection needs no new sign-in (the credentials are not a field of this form)"
 
   def reauth_hint(assigns) do
     ~H"""
@@ -19,12 +19,11 @@ defmodule Nebu.Admin.ReauthComponents do
       <%= if @reauth.fresh? do %>
         When this page was opened, your fresh sign-in was valid for {validity(@reauth.minutes)} and for one save on this page.
         <%= if @keys do %>
-          The access key and the secret key are never filled in for you. Test Connection needs no new sign-in.
+          Test Connection needs no new sign-in.
         <% end %>
       <% else %>
         <%= if @keys do %>
           Sign in first, then enter the connection details: Test Connection does not use up the sign-in, so you can test and then save.
-          The access key and the secret key are never filled in for you.
         <% else %>
           Sign in again first: you come back to this page and can then enter your change and save it.
         <% end %>

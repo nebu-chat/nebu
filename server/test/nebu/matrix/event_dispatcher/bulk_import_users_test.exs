@@ -86,9 +86,7 @@ defmodule Nebu.Matrix.EventDispatcher.BulkImportUsersTest do
   # ─── Setup ────────────────────────────────────────────────────────────────────
 
   setup do
-    if :ets.whereis(:bulk_import_test) != :undefined do
-      :ets.delete(:bulk_import_test)
-    end
+    Nebu.Test.Ets.delete_if_present(:bulk_import_test)
 
     :ets.new(:bulk_import_test, [:named_table, :set, :public])
 
@@ -101,9 +99,7 @@ defmodule Nebu.Matrix.EventDispatcher.BulkImportUsersTest do
       Application.delete_env(:session_manager, :bulk_importer_provisioner_module)
       Application.delete_env(:session_manager, :bulk_importer_lookup_module)
 
-      if :ets.whereis(:bulk_import_test) != :undefined do
-        :ets.delete(:bulk_import_test)
-      end
+      Nebu.Test.Ets.delete_if_present(:bulk_import_test)
     end)
 
     :ok

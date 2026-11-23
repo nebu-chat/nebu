@@ -1,0 +1,23 @@
+test(secrets-module): admin tests no longer depend on a leaked bootstrap_completed row (test-flake-hardening-bc)
+
+Class fix after test-flake-hardening-aad: `Auth.on_mount/4` / `mount_admin/3` and the admin layout read
+`server_config.bootstrap_completed`; an authenticated admin mount halts to /admin/bootstrap without it.
+Tests that mount admin pages without the `:admin_bootstrap_store` seam pass only on a DB where an earlier
+test or run left the row, so full runs on a fresh volume were order-dependent.
+
+Measured: each of 65 grep candidates alone with the row deleted: 60 green, 3 failed
+(admin_token_refresh_test [AC1], trace_map_zoom_pan_test 8/8, oauth_admin_clients_test AC6.1).
+
+- Nebu.OAuth.TestSupport.install_bootstrap_completed!/0 (seam, restores the PRIOR env value) and
+  without_bootstrap_row!/0 (deletes the stored row, restores it exactly: value and set_at, one
+  transaction; absent stays absent), shared instead of per-file copies
+- the three failing files install the seam; one regression test each that deletes the row first (red
+  before the fix, pins the seam); admin_secret_aad_test.exs uses the shared helpers
+- audit.md: measured table, files that already handle the flag, 13 files / 16 call sites that write the
+  row without restoring it (OPEN in follow-ups.md)
+
+Verified in the private stack: the 4 files 97/97 with the row deleted; the per-file loop over all 65
+candidates with the row deleted: 63 green (1 known unrelated: admin_create_room_test AC3 server_name, 1
+support file without tests; was 4 failing files); full integration run on a fresh volume 14513/14517 (2
+pre-existing + SyncConcurrentTest 429 on /sync and SyncRejoinFloorBoundDbTest plan flake under host
+load 19.7, both untouched files that pass alone). Test-only: no change in server/lib.

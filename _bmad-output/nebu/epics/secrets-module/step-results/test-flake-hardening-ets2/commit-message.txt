@@ -1,0 +1,18 @@
+test(secrets-module): empty ETS tables in test setup/on_exit without a check-then-delete_all_objects race (test-flake-hardening-ets2)
+
+Sibling of test-flake-hardening-ets: `if :ets.whereis(t) != :undefined, do: :ets.delete_all_objects(t)` is the
+same TOCTOU (the table of a dead owner is freed asynchronously, `delete_all_objects/1` then raises
+ArgumentError), and the lazily created `:nebu_http_rate_limit_buckets` can be owned by a test process.
+
+- Nebu.Test.Ets.clear_if_present/1 next to delete_if_present/1 (shared private apply_if_present/2: same
+  guard, same tolerated cases, still raises for a table of a live foreign owner)
+- all 116 check-then-delete_all_objects sites in 63 test files now call it (mechanical, nothing else changed)
+- the pin ets_cleanup_guard_test.exs also flags the delete_all_objects forms (self-checks per form, blind
+  spots in its moduledoc) and has behaviour tests of the new helper
+- victim_isolation_contract_test.exs accepts a clear_if_present of the bucket table with the same strictness
+- audit.md lists the 17 direct delete_all_objects actions left on purpose and the unguarded on_exit empty
+  of :NebuSessions in invalidate_all_admin_sessions_test.exs (app-owned table, low risk)
+
+Verified in the private stack: extended pin + helper tests + victim contract + 64 touched files 1043/1043;
+full integration run 14511/14513 (only the 2 pre-existing failures OAuthSigningKeys, OAuthIdpDelegation),
+run under ambient load of other worktrees. Test-only: no change in server/lib.

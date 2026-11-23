@@ -1,0 +1,5 @@
+VERDICT: MAJOR
+COUNTS: major=2 minor=0 judge=1
+REPORT: _bmad-output/nebu/epics/secrets-module/step-results/media-storage-consumes-secrets/test-review-findings.md
+TOP: tests: no test files found for this story (staged/changed under server/test or e2e); docs/stories/secrets-module/04-media-storage-consumes-secrets.md: ui: true story without P
+LLM_NEEDED: yes

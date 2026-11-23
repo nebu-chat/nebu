@@ -1,0 +1,20 @@
+EXIT=2 tests=14350 failures=3 skipped=9 time=879.0s log=_bmad-output/nebu/epics/secrets-module/step-results/secret-fingerprint-hmac/ci-cycle0.log
+VS_BASELINE: new=1 fixed=0 same(pre-existing)=2 (baseline: 2 failures of 14257 tests) — only NEW failures are listed below
+FAIL 3) test an unreadable SECRETS_VAL_MEDIA_STORAGE_*_FILE credential file at most one warning / error line per operation, no secret, path or ciphertext in it (Nebu.Media.MediaStorageUnreadableCredentialsTest) test/nebu/media/media_storage_unreadable_credentials_test.exs:103
+    put_object_copy: expected at most the Storage line and the Secrets line, got 3:
+    09:54:35.833 [warning] ensure_personal_room: concurrent first-login race detected for @attacker:nebu.local — orphan room !a4ca49699e075125:nebu.local created. Another Task won the claim.
+    09:54:35.833 [warning] Nebu.Secrets.Store.Env: secret file unreadable variable=SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID_FILE
+    09:54:35.833 [warning] Nebu.Media.Storage: request not sent, the storage credentials (secrets media.storage.access_key_id / media.storage.secret_access_key) cannot be read
+    code: for {name, fun, _expect} <- T.operations() do
+    stacktrace:
+    test/nebu/media/media_storage_unreadable_credentials_test.exs:113: anonymous fn/2 in Nebu.Media.MediaStorageUnreadableCredentialsTest."test an unreadable SECRETS_VAL_MEDIA_STORAGE_*_FILE credential fi
+    (elixir 1.19.6) lib/enum.ex:2520: Enum."-reduce/3-lists^foldl/2-0-"/3
+    test/nebu/media/media_storage_unreadable_credentials_test.exs:109: (test)
+    ...
+    09:54:36.047 [warning] Nebu.Secrets.Store.Env: secret file unreadable variable=SECRETS_VAL_MEDIA_STORAGE_ACCESS_KEY_ID_FILE
+    09:54:36.047 [warning] Nebu.Media.Storage: request not sent, the storage credentials (secrets media.storage.access_key_id / media.storage.secret_access_key) cannot be read
+WARNINGS: 5
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ (delta_crdt 0.6.5) lib/delta_crdt.ex:81:14: DeltaCrdt.warn_low_sync_interval/1
+  Logger.warn/1 is deprecated. Use Logger.warning/2 instead @ └─ (delta_crdt 0.6.5) lib/delta_crdt/aw_lww_map.ex:31:14: DeltaCrdt.AWLWWMap.Dots.next_dot
+  a struct for DeltaCrdt.CausalCrdt.Diff is expected on struct update: @ 
+done

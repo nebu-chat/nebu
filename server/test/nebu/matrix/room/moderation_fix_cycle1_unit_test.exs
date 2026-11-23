@@ -95,7 +95,7 @@ defmodule Nebu.Matrix.Room.ModerationFixCycle1UnitTest do
   end
 
   setup do
-    if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+    Nebu.Test.Ets.delete_if_present(@table)
     :ets.new(@table, [:named_table, :public, :set])
 
     keys = [room_manager: :db_module, event_dispatcher: :rooms_db_module, event_dispatcher: :messages_db_module, event_dispatcher: :invite_db_module, event_dispatcher: :server_name]
@@ -120,7 +120,7 @@ defmodule Nebu.Matrix.Room.ModerationFixCycle1UnitTest do
         end
       end
 
-      if :ets.info(@table) != :undefined, do: :ets.delete(@table)
+      Nebu.Test.Ets.delete_if_present(@table)
     end)
 
     :ok

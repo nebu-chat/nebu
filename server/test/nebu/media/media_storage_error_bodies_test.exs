@@ -16,8 +16,10 @@ defmodule Nebu.Media.MediaStorageErrorBodiesTest do
   import ExUnit.CaptureLog
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.StorageAdminTargetSupport, as: T
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   @canary_akid "S3BODYCANARYAKID0301"
   @string_to_sign "STRINGTOSIGNCANARY0301"
@@ -27,6 +29,7 @@ defmodule Nebu.Media.MediaStorageErrorBodiesTest do
 
   setup do
     T.isolate!()
+    SS.db_credentials!("ROWAKIDBODY0301", "row-secret-body-0301")
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
     T.install_env(%{})
@@ -44,9 +47,7 @@ defmodule Nebu.Media.MediaStorageErrorBodiesTest do
         use_ssl: false,
         region: "body-region-3",
         bucket: "body-bucket",
-        archive_bucket: "body-archive-bucket",
-        access_key: "ROWAKIDBODY0301",
-        secret_key: "row-secret-body-0301"
+        archive_bucket: "body-archive-bucket"
       })
     )
   end

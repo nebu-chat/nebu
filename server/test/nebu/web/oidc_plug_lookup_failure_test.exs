@@ -137,7 +137,8 @@ defmodule Nebu.Web.OidcPlugLookupFailureTest do
     token = opaque()
     user_id = Keyword.get(opts, :user_id, unique_user())
     device_id = Keyword.get(opts, :device_id, unique_device())
-    expires_at = Keyword.get(opts, :expires_at, DateTime.add(DateTime.utc_now(), 3600, :second))
+    # default outside the RefreshWorker's candidate window (bug test-flake-hardening-rw); explicit :expires_at (expired row) as given
+    expires_at = Keyword.get_lazy(opts, :expires_at, &Nebu.OAuth.TestSupport.default_session_expires_at/0)
 
     :ok =
       Store.create(%{

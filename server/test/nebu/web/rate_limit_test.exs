@@ -14,7 +14,7 @@ defmodule Nebu.Web.Plugs.RateLimitTest do
   @table :nebu_http_rate_limit_buckets
 
   setup do
-    if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+    Nebu.Test.Ets.clear_if_present(@table)
 
     # Defend against bleed: a sibling test (login_refresh_test, the matrix-router AC1
     # contract block, …) may have set :rate_limit_disabled=true. The 429-asserting
@@ -29,7 +29,7 @@ defmodule Nebu.Web.Plugs.RateLimitTest do
              "(do not set it globally in the test harness; disable the limiter per-test via app env instead)"
 
     on_exit(fn ->
-      if :ets.whereis(@table) != :undefined, do: :ets.delete_all_objects(@table)
+      Nebu.Test.Ets.clear_if_present(@table)
       Application.delete_env(:nebu_http, :rate_limit_disabled)
     end)
 

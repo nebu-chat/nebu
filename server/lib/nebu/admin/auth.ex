@@ -195,44 +195,110 @@ defmodule Nebu.Admin.Auth do
 
   defp refresh_admin_session(conn) do
     enc_rt = get_session(conn, @oidc_rt_session_key)
+    sub = conn |> get_session("current_user") |> admin_sub()
 
-    with {:ok, plaintext_rt} <- SecretBox.decrypt(enc_rt),
-         {:ok, claims, new_rt} <- exchange_refresh_token(plaintext_rt),
-         :ok <- check_admin(claims) do
-      # Successful refresh: recompute session_exp + renew the session, then rotate the
-      # stored RT (or keep the old encrypted blob if the provider returned no new one).
-      conn
-      |> put_current_user(claims)
-      |> rotate_refresh_token(enc_rt, new_rt)
+    with {:ok, plaintext_rt, legacy?} <- decrypt_cookie_rt(enc_rt, sub),
+         {:ok, claims, new_rt} <- exchange_refresh_token(plaintext_rt) do
+      case login_role(claims) do
+        {:ok, _role} ->
+          # Successful refresh: recompute session_exp + renew the session, then rotate the
+          # stored RT (or keep the old encrypted blob if the provider returned no new one).
+          # A legacy (no-AAD) blob is re-written AAD-bound even without a new provider RT
+          # (lazy migration, secretbox-aad-adoption AC5). put_current_user/2 re-derives the
+          # role ("admin" | "compliance") from the REFRESHED claims with the same function.
+          conn
+          |> put_current_user(claims)
+          |> rotate_refresh_token(enc_rt, new_rt, claims["sub"], if(legacy?, do: plaintext_rt, else: nil))
+
+        {:error, :both_claims} ->
+          # separation of duties (compliance-admin-login): the refreshed token satisfies the admin AND the compliance claim
+          audit_login_refused(claims["sub"])
+          drop_refresh_session(conn)
+
+        {:error, _} ->
+          drop_refresh_session(conn)
+      end
     else
-      _ ->
-        # AC5: failed refresh (network/provider rejection/revoked RT) OR the refreshed
-        # claims lost the admin-group gate → clear the admin session and redirect to
-        # /admin/login cleanly. No raise, no half-authenticated state.
-        Logger.warning("admin session refresh failed — clearing session and redirecting to login")
-
-        conn
-        # Drop the whole signed session at response time (defence-in-depth: nothing the
-        # half-authenticated request carried is replayed)...
-        |> configure_session(drop: true)
-        # ...and explicitly remove the auth keys NOW so no later code in this same request
-        # (and the AC5 assertion) can observe a half-authenticated session.
-        |> delete_session("current_user")
-        |> delete_session(@oidc_rt_session_key)
-        |> assign(:current_user, nil)
-        |> Phoenix.Controller.redirect(to: "/admin/login")
-        |> halt()
+      _ -> drop_refresh_session(conn)
     end
   end
 
-  # Re-encrypt + store the provider-rotated refresh token; keep the existing encrypted
-  # blob when the provider returned no new RT (some IdPs do not rotate on refresh).
-  defp rotate_refresh_token(conn, _old_enc_rt, new_rt) when is_binary(new_rt) and new_rt != "" do
-    put_session(conn, @oidc_rt_session_key, SecretBox.encrypt(new_rt))
+  # AC5: failed refresh (network/provider rejection/revoked RT) OR the refreshed claims lost
+  # the admin / compliance gate → clear the admin session and redirect to /admin/login cleanly.
+  # No raise, no half-authenticated state.
+  defp drop_refresh_session(conn) do
+    Logger.warning("admin session refresh failed — clearing session and redirecting to login")
+
+    conn
+    # Drop the whole signed session at response time (defence-in-depth: nothing the
+    # half-authenticated request carried is replayed)...
+    |> configure_session(drop: true)
+    # ...and explicitly remove the auth keys NOW so no later code in this same request
+    # (and the AC5 assertion) can observe a half-authenticated session.
+    |> delete_session("current_user")
+    |> delete_session(@oidc_rt_session_key)
+    |> assign(:current_user, nil)
+    |> Phoenix.Controller.redirect(to: "/admin/login")
+    |> halt()
   end
 
-  defp rotate_refresh_token(conn, old_enc_rt, _no_new_rt) do
-    put_session(conn, @oidc_rt_session_key, old_enc_rt)
+  # Re-encrypt + store the provider-rotated refresh token; keep the existing encrypted
+  # blob when the provider returned no new RT (some IdPs do not rotate on refresh), unless
+  # the existing blob is a legacy no-AAD one: then the (still valid) old RT is re-written
+  # AAD-bound.
+  defp rotate_refresh_token(conn, old_enc_rt, new_rt, sub, legacy_plaintext) do
+    plaintext =
+      cond do
+        is_binary(new_rt) and new_rt != "" -> new_rt
+        is_binary(legacy_plaintext) -> legacy_plaintext
+        true -> nil
+      end
+
+    with true <- is_binary(plaintext),
+         {:ok, enc} <- encrypt_cookie_rt(plaintext, sub) do
+      put_session(conn, @oidc_rt_session_key, enc)
+    else
+      _ -> put_session(conn, @oidc_rt_session_key, old_enc_rt)
+    end
+  end
+
+  # ── admin cookie OIDC refresh token AAD (story secretbox-aad-adoption, AC3/AC5) ──
+  # Bound to the admin subject: a blob lifted from another admin's cookie fails closed.
+
+  @cookie_rt_domain "admin.session.oidc_refresh_token"
+
+  defp admin_sub(%{"sub" => sub}) when is_binary(sub) and sub != "", do: sub
+  defp admin_sub(_), do: nil
+
+  defp cookie_rt_aad(sub) when is_binary(sub) and sub != "",
+    do: {:ok, SecretBox.aad_for(@cookie_rt_domain, [sub])}
+
+  defp cookie_rt_aad(_sub), do: :error
+
+  defp encrypt_cookie_rt(plaintext, sub) do
+    with {:ok, aad} <- cookie_rt_aad(sub), do: {:ok, SecretBox.encrypt(plaintext, aad: aad)}
+  end
+
+  # `{:ok, plaintext, legacy?}` | `{:error, :decrypt_failed}`; AAD-bound first, then the
+  # per-location legacy fallback.
+  defp decrypt_cookie_rt(enc_rt, sub) do
+    with {:ok, aad} <- cookie_rt_aad(sub) do
+      case SecretBox.decrypt(enc_rt, aad: aad) do
+        {:ok, plaintext} -> {:ok, plaintext, false}
+        {:error, :decrypt_failed} -> legacy_decrypt_cookie_rt(enc_rt)
+      end
+    else
+      :error -> {:error, :decrypt_failed}
+    end
+  end
+
+  # LEGACY (read-compat for one release): cookies minted before AAD adoption carry a
+  # location-independent blob. Delete this function and its call above in a later release.
+  defp legacy_decrypt_cookie_rt(enc_rt) do
+    case SecretBox.decrypt_legacy(enc_rt) do
+      {:ok, plaintext} -> {:ok, plaintext, true}
+      {:error, _} -> {:error, :decrypt_failed}
+    end
   end
 
   # Performs the `grant_type=refresh_token` exchange + ID-token re-verify, returning
@@ -281,11 +347,13 @@ defmodule Nebu.Admin.Auth do
   """
   def put_current_user(conn, claims) when is_map(claims) do
     exp = session_expiry(claims)
+    role = session_role(claims)
 
     user = %{
       "sub" => claims["sub"],
       "email" => claims["email"],
-      "admin" => admin_claim?(claims),
+      # the role comes from ONE function (login_role/1) shared with the callback and the refresh, so the three cannot disagree
+      "admin" => role == "admin",
       # Spaces S5: the operator's Matrix user_id, derived from the SAME claims the
       # public /login + OidcPlug use (Nebu.Matrix.UserId — single source of truth), so
       # admin-initiated Space create/edit/child writes are attributed to the operator's
@@ -304,6 +372,8 @@ defmodule Nebu.Admin.Auth do
       # legitimately (re-)established — never extended by a mere socket reconnect.
       "refresh_grace_exp" => exp + @refresh_grace_seconds
     }
+
+    user = if role, do: Map.put(user, "role", role), else: user
 
     conn
     # configure_session(renew: true) rotates the session id on privilege elevation —
@@ -360,12 +430,19 @@ defmodule Nebu.Admin.Auth do
   # stash it in the signed admin session. Never plaintext, never logged. A nil RT (the
   # provider granted no offline_access) leaves the session untouched and logs a warning
   # so operators can spot the misconfiguration (AC6).
-  defp store_refresh_token(conn, refresh_token)
+  defp store_refresh_token(conn, claims, refresh_token)
        when is_binary(refresh_token) and refresh_token != "" do
-    put_session(conn, @oidc_rt_session_key, SecretBox.encrypt(refresh_token))
+    case encrypt_cookie_rt(refresh_token, claims["sub"]) do
+      {:ok, enc} ->
+        put_session(conn, @oidc_rt_session_key, enc)
+
+      :error ->
+        Logger.warning("admin login: ID token has no usable subject — refresh token not stored")
+        conn
+    end
   end
 
-  defp store_refresh_token(conn, _no_rt) do
+  defp store_refresh_token(conn, _claims, _no_rt) do
     Logger.warning(
       "admin login: no OIDC refresh token returned — session cannot be silently refreshed; " <>
         "ensure the IdP grants offline_access to the admin client"
@@ -625,16 +702,18 @@ defmodule Nebu.Admin.Auth do
   # dashboard (consistent with the bootstrap-completion landing; the AC "reaches
   # dashboard" expects this). The sidebar lets the operator reach rooms/users from there.
   defp normal_callback(conn, claims, refresh_token, login_state) do
-    case check_admin(claims) do
-      :ok ->
+    reauth? = login_state["mode"] == "reauth"
+
+    case login_role(claims) do
+      {:ok, "admin"} ->
         provision_matrix_identity(claims)
 
         conn =
           conn
           |> put_current_user(claims)
-          |> store_refresh_token(refresh_token)
+          |> store_refresh_token(claims, refresh_token)
 
-        if login_state["mode"] == "reauth" do
+        if reauth? do
           reauth_complete(conn, claims, login_state)
         else
           conn
@@ -642,15 +721,72 @@ defmodule Nebu.Admin.Auth do
           |> halt()
         end
 
-      {:error, :not_admin} ->
-        Logger.warning("admin callback denied: admin group claim absent")
+      # story compliance-admin-login: a compliance-only token signs in to the secrets pages with a compliance session. No Matrix identity is
+      # provisioned, and a re-authentication (the marker of an admin form) is an admin-only action.
+      {:ok, "compliance"} when not reauth? ->
+        conn =
+          conn
+          |> put_current_user(claims)
+          |> store_refresh_token(claims, refresh_token)
 
         conn
-        |> put_resp_content_type("text/plain")
-        |> send_resp(403, "Access denied: admin group claim not present in token.")
+        |> Phoenix.Controller.redirect(to: "/admin/secrets")
         |> halt()
+
+      {:ok, "compliance"} ->
+        deny_login(conn)
+
+      {:error, :both_claims} ->
+        # owner decision 1: separation of duties, fail closed. Fixed, non-leaking message; one audit row; no session
+        Logger.warning("admin callback denied: the token satisfies both the admin and the compliance claim")
+        audit_login_refused(claims["sub"])
+
+        conn
+        |> delete_session("current_user")
+        |> delete_session(@oidc_rt_session_key)
+        |> put_resp_content_type("text/plain")
+        |> send_resp(403, "Access denied: this account may not sign in with these roles. Ask your administrator.")
+        |> halt()
+
+      {:error, :not_admin} ->
+        deny_login(conn)
     end
   end
+
+  defp deny_login(conn) do
+    Logger.warning("admin callback denied: admin group claim absent")
+
+    conn
+    |> put_resp_content_type("text/plain")
+    |> send_resp(403, "Access denied: admin group claim not present in token.")
+    |> halt()
+  end
+
+  # One audit row `admin_login_refused` (reason "both_claims", actor = the subject, no claim value). When the row cannot be written the login is
+  # STILL refused and ONE value-free error line is logged (neither the subject nor a reason text).
+  defp audit_login_refused(sub) do
+    result =
+      try do
+        audit_writer().log(sub_actor(sub), "admin_login_refused", "admin_session", "admin_login", %{"reason" => "both_claims"}, "failure", nil)
+      rescue
+        _ -> {:error, :raised}
+      catch
+        _, _ -> {:error, :raised}
+      end
+
+    case result do
+      :ok -> :ok
+      {:ok, _} -> :ok
+      _ -> Logger.error("admin login refusal: the audit row could not be written")
+    end
+
+    :ok
+  end
+
+  defp sub_actor(sub) when is_binary(sub) and sub != "", do: sub
+  defp sub_actor(_), do: "unknown"
+
+  defp audit_writer, do: Application.get_env(:compliance, :audit_writer, Nebu.Compliance.AuditWriter)
 
   # ── fresh admin re-authentication (story oauth-client-revocation, SO4 / SO5) ─────────────────
 
@@ -670,7 +806,10 @@ defmodule Nebu.Admin.Auth do
       {:fresh, kind} ->
         # bound to the ONE confirm page it was started for (Kassandra M-1): it authorizes a decision on that page only
         marker = %{"sub" => claims["sub"], "at" => System.system_time(:second), "kind" => kind, "path" => return_to}
-        marker = if return_to == @role_mapping_page, do: Map.merge(marker, role_claim_fingerprint(claims)), else: marker
+        marker =
+          if return_to == @role_mapping_page,
+            do: marker |> Map.merge(role_claim_fingerprint(claims)) |> Map.merge(role_tree_fingerprint(claims)),
+            else: marker
 
         conn
         |> put_session(@reauth_session_key, marker)
@@ -826,6 +965,44 @@ defmodule Nebu.Admin.Auth do
          %{"claims_fp" => fp, "claims_fp_complete" => complete, "claims_fp_path" => fp_path} when is_binary(fp) and is_boolean(complete) and is_binary(fp_path) <-
            get_session(conn, @reauth_session_key),
          true <- fp_path == (configured_admin_claim_path() || ""),
+         0 <- rem(byte_size(fp), @role_fp_hash_bytes) do
+      cond do
+        not is_binary(value) -> :not_in_token
+        role_claim_hash(value) in role_fp_chunks(fp) -> :ok
+        complete -> :not_in_token
+        true -> :undecidable
+      end
+    else
+      _ -> :unknown
+    end
+  end
+
+  # per-token random / hash values that can never be a configured role value
+  @role_tree_noise_claims ~w(at_hash c_hash nonce jti sid session_state)
+
+  @doc """
+  The fingerprint of the WHOLE claims tree of a fresh sign-in for the compliance claim of the role mapping page (story compliance-admin-login): the
+  path of the compliance claim is chosen on the form, so the check cannot be limited to the admin claim path. `claims_all_fp` = the concatenated hashes
+  of the distinct string values anywhere in the tree (minus per-token noise: at_hash, nonce, jti, ...), sorted, at most #{@role_fp_max_values};
+  `claims_all_complete` = false when values were cut off.
+  """
+  @spec role_tree_fingerprint(term()) :: %{String.t() => binary() | boolean()}
+  def role_tree_fingerprint(claims) do
+    scanned = if is_map(claims), do: Map.drop(claims, @role_tree_noise_claims), else: claims
+    {kept, rest} = scanned |> Nebu.Web.OidcClaims.string_values_at(nil) |> Enum.sort() |> Enum.split(@role_fp_max_values)
+
+    %{"claims_all_fp" => kept |> Enum.map(&role_claim_hash/1) |> IO.iodata_to_binary(), "claims_all_complete" => rest == []}
+  end
+
+  @doc """
+  Does the fresh sign-in of the saving admin hold `value` ANYWHERE in its claims tree? `:ok` (held: the value must be refused for the compliance
+  claim), `:not_in_token` (complete fingerprint, value absent), `:undecidable` (cut off, value not in the kept part) or `:unknown` (no fresh marker of
+  the role mapping page and subject, or a marker without the whole-tree fingerprint).
+  """
+  @spec reauth_tree_check(Plug.Conn.t(), term()) :: :ok | :not_in_token | :undecidable | :unknown
+  def reauth_tree_check(conn, value) do
+    with {:ok, _kind} <- reauth_fresh(conn, @role_mapping_page),
+         %{"claims_all_fp" => fp, "claims_all_complete" => complete} when is_binary(fp) and is_boolean(complete) <- get_session(conn, @reauth_session_key),
          0 <- rem(byte_size(fp), @role_fp_hash_bytes) do
       cond do
         not is_binary(value) -> :not_in_token
@@ -1278,8 +1455,51 @@ defmodule Nebu.Admin.Auth do
     end
   end
 
-  defp check_admin(claims) do
-    if admin_claim?(claims), do: :ok, else: {:error, :not_admin}
+  @doc """
+  The role of a verified token for the admin UI (story compliance-admin-login), the ONE function the callback, the session refresh and
+  `put_current_user/2` share: `{:ok, "admin"}` (admin claim only), `{:ok, "compliance"}` (compliance claim only), `{:error, :both_claims}`
+  (separation of duties: refused) or `{:error, :not_admin}` (neither).
+  """
+  @spec login_role(term()) :: {:ok, String.t()} | {:error, :both_claims | :not_admin}
+  def login_role(claims) do
+    case {admin_claim?(claims), compliance_claim?(claims)} do
+      {true, true} -> {:error, :both_claims}
+      {true, false} -> {:ok, "admin"}
+      {false, true} -> {:ok, "compliance"}
+      {false, false} -> {:error, :not_admin}
+    end
+  end
+
+  # "admin" | "compliance" | nil (neither, or both: fail closed, no role)
+  defp session_role(claims) do
+    case login_role(claims) do
+      {:ok, role} -> role
+      {:error, _} -> nil
+    end
+  end
+
+  @doc """
+  True when the compliance claim is configured (`compliance_group_claim_path` AND `compliance_group_claim`, both non-empty) and the token holds the
+  value at that exact dot-path. Unlike the admin check there is NO any-key fallback: without a stored path the claim never matches (fail closed);
+  an empty value disables compliance login.
+  """
+  @spec compliance_claim?(term()) :: boolean()
+  def compliance_claim?(claims) when is_map(claims) do
+    case configured_compliance_claim() do
+      {path, value} -> Nebu.Web.OidcClaims.claim_at_path_matches?(claims, path, value)
+      nil -> false
+    end
+  end
+
+  def compliance_claim?(_), do: false
+
+  @doc "The stored compliance claim as `{path, value}`, or `nil` when compliance login is disabled (value or path empty / not stored)."
+  @spec configured_compliance_claim() :: {String.t(), String.t()} | nil
+  def configured_compliance_claim do
+    case {admin_config_value("compliance_group_claim_path"), admin_config_value("compliance_group_claim")} do
+      {path, value} when is_binary(path) and path != "" and is_binary(value) and value != "" -> {path, value}
+      _ -> nil
+    end
   end
 
   # ── Token exchange ──────────────────────────────────────────────────────────────
@@ -1664,6 +1884,45 @@ defmodule Nebu.Admin.Auth do
     end
   end
 
+  @doc """
+  True when the session may still be used by a LiveView mount: it holds an integer `session_exp` that has not elapsed, or an elapsed one that is
+  still `refreshable?/2` (the refresh token decrypts AND `refresh_grace_exp` has not passed). Unlike the admin branch of `on_mount/4` a session
+  without an integer `session_exp` is NOT treated as live (used by the compliance branch of `Nebu.Admin.SecretsAccess`).
+  """
+  @spec session_usable?(map(), map()) :: boolean()
+  def session_usable?(session, user) when is_map(session) and is_map(user) do
+    is_integer(user["session_exp"]) and (session_live?(user) or refreshable?(session, user))
+  end
+
+  def session_usable?(_session, _user), do: false
+
+  @doc """
+  True when the session holds an OIDC refresh token blob that decrypts for this admin (the `refresh_grace_exp` bound is NOT part of it). A LiveView
+  decides this once at mount and keeps only the boolean, so the ciphertext never lands in the socket state (crash reports print the socket).
+  """
+  @spec refresh_token_decryptable?(term(), term()) :: boolean()
+  def refresh_token_decryptable?(session, user) when is_map(session) and is_map(user) do
+    case session[@oidc_rt_session_key] do
+      enc_rt when is_binary(enc_rt) and enc_rt != "" -> match?({:ok, _, _}, decrypt_cookie_rt(enc_rt, admin_sub(user)))
+      _ -> false
+    end
+  end
+
+  def refresh_token_decryptable?(_session, _user), do: false
+
+  @doc """
+  `session_usable?/2` without the blob: the same predicate over `current_user` (`session_exp`, `refresh_grace_exp`) and the boolean
+  `refresh_token_decryptable?/2` decided earlier.
+  """
+  @spec session_usable_with_refresh_flag?(boolean(), map()) :: boolean()
+  def session_usable_with_refresh_flag?(refresh_token?, user) when is_boolean(refresh_token?) and is_map(user) do
+    grace_exp = user["refresh_grace_exp"]
+    refreshable = refresh_token? and is_integer(grace_exp) and System.system_time(:second) <= grace_exp
+    is_integer(user["session_exp"]) and (session_live?(user) or refreshable)
+  end
+
+  def session_usable_with_refresh_flag?(_flag, _user), do: false
+
   defp mount_admin(socket, user, completed) do
     socket =
       Phoenix.Component.assign(socket,
@@ -1697,8 +1956,9 @@ defmodule Nebu.Admin.Auth do
   # decryptability is NECESSARY but NO LONGER SUFFICIENT. Both conditions are
   # required:
   #
-  #   1. `SecretBox.decrypt(enc_rt)` succeeds (was legitimately written by this
-  #      server, not corrupt/forged) — as before.
+  #   1. the AAD-bound decrypt (or the legacy fallback, `decrypt_cookie_rt/2`) of
+  #      `enc_rt` succeeds (was legitimately written by this server for THIS admin,
+  #      not corrupt/forged/copied from another admin's cookie).
   #   2. `now <= refresh_grace_exp` — a FIXED, bounded timestamp written into the
   #      session at login and on every successful HTTP-path refresh (see
   #      `put_current_user/2` and `@refresh_grace_seconds`). This is the
@@ -1740,7 +2000,7 @@ defmodule Nebu.Admin.Auth do
 
     case session[@oidc_rt_session_key] do
       enc_rt when is_binary(enc_rt) and enc_rt != "" ->
-        within_grace and match?({:ok, _}, SecretBox.decrypt(enc_rt))
+        within_grace and match?({:ok, _, _}, decrypt_cookie_rt(enc_rt, admin_sub(user)))
 
       _ ->
         false

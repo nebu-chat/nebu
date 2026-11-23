@@ -1,0 +1,12 @@
+# Code review secretbox-v2 - cycle 1 (opus, static)
+VERDICT: 0 CRITICAL, 0 MAJOR, 4 MINOR, 6 INFO. All cycle-0 findings (MAJOR-1/2, M1-M6) verified resolved; no code defects, no caller regressions, no secret leakage.
+(Cycle-0 report: 2 MAJOR, 6 MINOR, 7 INFO; MAJORs resolved by owner decision: BootstrapLive delegates to SecretBox; v2-write accepted risk + release note.)
+
+## MINOR (docs accuracy; all in CHANGELOG.md and ADR-033 section 7)
+- m1 Rollback consequences incomplete/inaccurate: (a) admin session-cookie refresh token (admin/auth.ex:231,365) is also a v2 blob - after rollback admins must log in again; (b) Matrix /refresh treats decrypt failure as confirmed -> 401, users must re-login (not just "re-issued on next login") (matrix/http_public.ex:546,649); (c) OIDC client secret stored as v2 by the bootstrap wizard on the new version gives "" on the old version (admin OIDC login + Matrix SSO break): remedy = re-run bootstrap or restore server_config.oidc_client_secret from pre-upgrade backup.
+- m2 Rotation runbook misses runtime.exs:264-271: admin secret_key_base is derived from NEBU_INTERNAL_SECRET_FILE when NEBU_ADMIN_SECRET_KEY_BASE is unset -> rotating invalidates admin sessions/LiveView tokens and causes cross-node cookie mismatch. Add step 0 "set NEBU_ADMIN_SECRET_KEY_BASE explicitly before rotating"; mention in CHANGELOG too.
+- m3 Runbook step 1 says "set PREVIOUS=<new>" -> must say add to existing PREVIOUS entries (keep earlier ones); step 2 prepend old secret to existing list.
+- m4 Runbook steps 3-4 (migrate/retire) not executable with this release (no rewrap task; no way to verify kids). State per location how to migrate (storage creds: re-save in Admin UI; OIDC client secret: bootstrap re-run; Matrix refresh tokens: lazy on refresh; admin cookie: on next refresh), and that retiring an old secret is only safe once follow-up migration tooling exists, or mark step 4 "not yet supported".
+
+## INFO (left open)
+I1 broken PREVIOUS_FILE makes every decrypt raise (fail-closed per request; optional: read previous only on kid miss / v1); I2 BootstrapLive.decrypt_secret(garbage) with no root secret raises now (was ""); I3 FunctionClauseError for non-binary args still carries args (low risk); I4 :ttl_tick part of StorageConfig M1 test doesn't exercise decrypt (comment overstates); I5 NEBU_INTERNAL_SECRET_FILE itself still File.read! (pre-existing, path in File.Error); I6 story test-results line says 123 env failures from local run - CI gate confirms.

@@ -19,9 +19,11 @@ defmodule Nebu.OAuth.SigningKeyStore do
   exists but cannot be loaded (tampered / swapped ciphertext, SecretBox unavailable) is an error —
   a second key is never generated next to it (fail closed).
 
-  Loading verifies that the decrypted private key's thumbprint equals `kid` AND that its public part
-  equals the stored `public_jwk`: SecretBox has no associated data, so a ciphertext copied from
-  another row must fail closed (`{:error, :key_inconsistent}`). The DECODED, verified key material
+  The private JWK ciphertext is bound to its row (SecretBox AAD `[kid]`, story oauth-modules-aad-binding): a
+  ciphertext copied onto the row of another kid fails closed (`{:error, :key_unavailable}`). Rows written before
+  that story are read through the legacy no-AAD fallback for one release. Loading also verifies that the decrypted
+  private key's thumbprint equals `kid` AND that its public part equals the stored `public_jwk`
+  (`{:error, :key_inconsistent}`). The DECODED, verified key material
   is cached per node keyed by `kid` + ciphertext (immutable rows, guard trigger) — never the answer
   to "which kid is active".
 
@@ -318,7 +320,7 @@ defmodule Nebu.OAuth.SigningKeyStore do
     kid = JOSE.JWK.thumbprint(jwk)
     {_, public_map} = JOSE.JWK.to_public_map(jwk)
     {_, private_map} = JOSE.JWK.to_map(jwk)
-    {:ok, kid, Jason.encode!(public_map), Nebu.Web.SecretBox.encrypt(Jason.encode!(private_map))}
+    {:ok, kid, Jason.encode!(public_map), seal(Jason.encode!(private_map), kid)}
   rescue
     _ -> {:error, :key_unavailable}
   end
@@ -360,7 +362,7 @@ defmodule Nebu.OAuth.SigningKeyStore do
     {_, public_map} = JOSE.JWK.to_public_map(jwk)
     {_, private_map} = JOSE.JWK.to_map(jwk)
     # Raises without an internal SecretBox secret: rescued by ensure_active_key/0 (type logged only).
-    enc = Nebu.Web.SecretBox.encrypt(Jason.encode!(private_map))
+    enc = seal(Jason.encode!(private_map), kid)
 
     case query(@sql_insert, [kid, Jason.encode!(public_map), enc]) do
       {:ok, %{num_rows: 1}} -> Logger.info("OAuth signing key: generated a new ES256 key kid=#{kid}")
@@ -380,7 +382,7 @@ defmodule Nebu.OAuth.SigningKeyStore do
         {:ok, %{kid: kid, jwk: jwk}}
 
       :miss ->
-        with {:ok, plain} <- decrypt(enc),
+        with {:ok, plain} <- decrypt(enc, kid),
              {:ok, %{} = private_map} <- Jason.decode(plain),
              %JOSE.JWK{} = jwk <- from_map(private_map),
              true <- JOSE.JWK.thumbprint(jwk) == kid,
@@ -397,13 +399,31 @@ defmodule Nebu.OAuth.SigningKeyStore do
 
   defp load_row(_kid, _pub, _enc), do: {:error, :key_inconsistent}
 
-  defp decrypt(enc) do
-    case Nebu.Web.SecretBox.decrypt(enc) do
+  # story oauth-modules-aad-binding: the private JWK is bound to its kid (`[kid]`), so a ciphertext copied onto
+  # the row of another kid fails closed. `@aad_domain` is the column.
+  @aad_domain "oauth_signing_keys.private_jwk_enc"
+
+  defp aad(kid), do: Nebu.Web.SecretBox.aad_for(@aad_domain, [kid])
+
+  defp seal(plain, kid), do: Nebu.Web.SecretBox.encrypt(plain, aad: aad(kid))
+
+  # Bound first; a confirmed failure falls back to the legacy (no-AAD) blob written before this story (read-compat
+  # for one release, removal condition in follow-ups.md: zero no-AAD blobs left). The kid/public-key checks of
+  # `load_row/3` still run on a legacy blob.
+  defp decrypt(enc, kid) do
+    case Nebu.Web.SecretBox.decrypt(enc, aad: aad(kid)) do
       {:ok, plain} when is_binary(plain) -> {:ok, plain}
-      _ -> :decrypt_failed
+      _ -> legacy_decrypt(enc)
     end
   rescue
     _ -> :decrypt_failed
+  end
+
+  defp legacy_decrypt(enc) do
+    case Nebu.Web.SecretBox.decrypt_legacy(enc, @aad_domain) do
+      {:ok, plain} when is_binary(plain) -> {:ok, plain}
+      _ -> :decrypt_failed
+    end
   end
 
   defp from_map(map) do

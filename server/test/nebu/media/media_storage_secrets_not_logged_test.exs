@@ -16,8 +16,10 @@ defmodule Nebu.Media.MediaStorageSecretsNotLoggedTest do
   import ExUnit.CaptureLog
 
   Code.require_file("storage_admin_target_support.exs", __DIR__)
+  Code.require_file("storage_secrets_support.exs", __DIR__)
 
   alias Nebu.Media.StorageAdminTargetSupport, as: T
+  alias Nebu.Media.StorageSecretsSupport, as: SS
 
   @access_key "LEAKCANARYACCESSKEY0004"
   @secret_key "leak-canary-secret-key-0004"
@@ -25,6 +27,8 @@ defmodule Nebu.Media.MediaStorageSecretsNotLoggedTest do
 
   setup do
     T.isolate!()
+    # canaries as the stored credentials of the saved target (database versions of the media.storage.* secrets)
+    SS.db_credentials!(@access_key, @secret_key)
     decoy = T.start_stub(tag: :decoy)
     T.decoy_boot_env!(decoy)
     T.install_env(%{})
@@ -41,9 +45,7 @@ defmodule Nebu.Media.MediaStorageSecretsNotLoggedTest do
       use_ssl: false,
       region: @region,
       bucket: "leak-bucket",
-      archive_bucket: "leak-archive-bucket",
-      access_key: @access_key,
-      secret_key: @secret_key
+      archive_bucket: "leak-archive-bucket"
     })
   end
 
@@ -123,14 +125,11 @@ defmodule Nebu.Media.MediaStorageSecretsNotLoggedTest do
       refute_receive {:s3_request, :decoy, _}, 100
     end
 
-    test "env-sourced credentials (nothing saved) are not leaked either, with a refused connection" do
+    test "ENV-provided credentials (SECRETS_VAL_MEDIA_STORAGE_*, nothing saved) are not leaked either, with a refused connection" do
       T.install_row(nil)
 
-      T.install_env(%{
-        "NEBU_MEDIA_STORAGE_ENDPOINT" => "127.0.0.1:#{T.closed_port()}",
-        "NEBU_MEDIA_STORAGE_ACCESS_KEY" => @access_key,
-        "NEBU_MEDIA_STORAGE_SECRET_KEY" => @secret_key
-      })
+      T.install_env(%{"NEBU_MEDIA_STORAGE_ENDPOINT" => "127.0.0.1:#{T.closed_port()}"})
+      SS.env_secrets!(%{akid: @access_key, secret: @secret_key})
 
       {log, results} = run_logged()
 

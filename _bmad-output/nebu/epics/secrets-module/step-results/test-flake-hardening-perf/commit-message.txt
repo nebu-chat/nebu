@@ -1,0 +1,25 @@
+test(secrets-module): planner / rows-read tests move into the :perf chunk with hard limits (test-flake-hardening-perf)
+
+SyncRejoinRangeScanBoundHttpTest scenarios 2/D6 and 4 (and sibling plan tests) assert the number of `events` rows a read touches. The
+result depends on the planner's choice, which depends on what OTHER modules left in the table: with many small rooms plus one big room the
+planner picks a room-only bitmap scan and reads the whole room (426 rows for 400 hidden events instead of ~23). Reproduced
+deterministically: the 22 modules of the 50-call measurement with --seed 992355 on a fresh volume fail the same two tests (2 of 2 runs, also
+without any rate-limit clamp); three disjoint predecessor subsets each fail scenario 4; the file alone passes. Not load, not stale
+statistics (the test runs ANALYZE), not one polluter: predecessor churn in the default run. 426 is the BAD value (whole room scanned).
+
+- the 19 planner / rows-read tests (20 incl. the generated pair) in 7 files carry `@tag :perf` (per test, the functional tests of the
+  files stay) plus `@tag skip: PerfLimits.skip_unless_perf_run()`: a module-level `:integration` tag beats the `exclude: [:integration,
+  :perf]` of test_helper.exs, without the guard they would still run in the default run and CI
+- new Nebu.Test.PerfLimits (check_rows/2, assert_rows!/3): target = healthy value (a read above it passes and prints a [perf] warning),
+  HARD limit far below a full scan; the 20 / 400 hidden-event worlds: target 60, limit 150; the floor test's fresh-statistics branch is
+  tightened from the whole room (500) to 250 by the owner (2026-11-21); the `search` read is bounded relative to the table (global FTS read)
+- `make test-perf` runs one mix invocation PER FILE (combined invocation: 2 of 3 runs failed 1 test, predecessor churn; per file 20/20) and
+  uses only BusyBox-safe grep options and fails on an empty file list (the first loop used --include = silent false green, found by the gate)
+- pin test_hygiene/perf_chunk_guard_test.exs: PerfLimits behaviour (426 vs limit 150 is an error) and every P test carries both tag lines
+- consequence recorded in audit.md: CI does not run :perf, a regression of the rejoin range-scan bound is only caught on demand (a periodic
+  `make test-perf` job is an owner decision); the deterministic F tests stay in every run
+
+Verified in the private stack: pin red before (26/27), green after (27/27); the 22-file repro recipe green (742 passed, 3 skipped); the exact
+Makefile loop logic on two fresh volumes: the 7 files 20/20 (only the older hardware perf tests regression_sync_load / member_slice_gate fail
+or flake); full default integration run on a fresh volume 14522/14524 = only the 2 pre-existing failures. 3 MINOR deferred by the cycle cap
+(deferred-minor.md; two doc ones fixed afterwards, the relative `search` bound is an OPEN follow-up). Test-only: no change in server/lib.

@@ -217,6 +217,7 @@ defmodule Nebu.Admin.Layouts do
             <.nav_item :if={@bootstrap_completed} key="media" active={@active_nav} children={@media_children}>Media</.nav_item>
             <.nav_item :if={@bootstrap_completed} key="config" active={@active_nav} children={config_nav_children()}>Configuration</.nav_item>
             <.nav_item :if={@bootstrap_completed} key="oauth" active={@active_nav} children={oauth_nav_children()}>OAuth</.nav_item>
+            <.nav_item :if={@bootstrap_completed} navigate="/admin/secrets" key="secrets" active={@active_nav}>Secrets</.nav_item>
           </ul>
           <div :if={@bootstrap_completed} class="p-2 border-t border-base-300">
             <a
