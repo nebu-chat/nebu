@@ -68,7 +68,7 @@
         autocomplete="off"
         autocapitalize="off"
         spellcheck="false"
-        class={["input input-bordered input-sm w-full max-w-md", Phoenix.Flash.get(@flash, :confirm_host_error) && "input-error"]}
+        class={["input input-sm w-full max-w-md", Phoenix.Flash.get(@flash, :confirm_host_error) && "input-error"]}
         aria-describedby={if Phoenix.Flash.get(@flash, :confirm_host_error), do: "confirm-host-error confirm-host-help", else: "confirm-host-help"}
         aria-invalid={Phoenix.Flash.get(@flash, :confirm_host_error) && "true"}
       />
@@ -94,7 +94,7 @@
         name="reason"
         maxlength="500"
         autocomplete="off"
-        class="input input-bordered input-sm w-full max-w-md"
+        class="input input-sm w-full max-w-md"
         aria-describedby="revoke-reason-help"
       />
       <p id="revoke-reason-help" class="text-xs text-base-content/70 mt-1">

@@ -1012,8 +1012,8 @@ defmodule Nebu.Admin.LogsLive do
         phx-click="open_detail"
         phx-value-request_id={row.request_id}
         class={[
-          "w-full text-left card card-compact bg-base-100 border-l-4 p-3 cursor-pointer hover:bg-base-200",
-          "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "w-full text-left card card-sm bg-base-100 border-l-4 p-3 cursor-pointer hover:bg-base-200",
+          "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
           accent_class(row.highest_level)
         ]}
       >

@@ -34,15 +34,165 @@
   src: url("/admin/static/fonts/JetBrainsMono-Regular.woff2") format("woff2");
 }
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind CSS 4 (CSS-first config) + DaisyUI 5. The former tailwind.config.js is
+ * folded into this file: content globs -> @source, DaisyUI theme -> @plugin
+ * "daisyui/theme", theme.extend -> @theme. */
+@import "tailwindcss" source(none);
+
+/* Scan the LiveView admin templates (~H sigils in .ex) for utility/component classes. */
+@source "../../lib/nebu";
+
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+
+/* Nebu Admin UI design system (Tailwind + DaisyUI).
+ * Restores the original "Obsidian" dark theme (UX-DR1) + typography scale (UX-DR2)
+ * that the Go admin UI shipped, now driving the Phoenix LiveView admin templates.
+ * The DaisyUI theme is named "nebu" to match `<html data-theme="nebu">` in
+ * Nebu.Admin.Layouts. Colour values are WCAG-AA tuned (contrast ratios in comments). */
+@plugin "daisyui/theme" {
+  name: "nebu";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-primary: #f97316; /* buttons, active nav */
+  --color-primary-content: #1c1917; /* dark on orange: 5.98:1 WCAG AA */
+  --color-secondary: #374151;
+  --color-secondary-content: #f9fafb;
+  --color-accent: #f59e0b;
+  --color-accent-content: #1f2937;
+  --color-neutral: #374151;
+  --color-neutral-content: #9ca3af;
+  --color-base-100: #111827; /* page background */
+  --color-base-200: #1f2937; /* cards, panels, sidebar */
+  --color-base-300: #374151; /* hover, overlays, borders */
+  --color-base-content: #f9fafb; /* primary text */
+  --color-success: #22c55e;
+  --color-success-content: #052e16;
+  --color-warning: #f59e0b;
+  --color-warning-content: #431407;
+  --color-error: #ef4444;
+  --color-error-content: #000000; /* black on red: 5.9:1 WCAG AA */
+  --color-info: #6b7280;
+  --color-info-content: #f9fafb;
+
+  /* DaisyUI 4 shape defaults (rounded-box 1rem, rounded-btn 0.5rem, 1px borders, flat). */
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --color-primary-hover: #ea580c;
+  --color-primary-subtle: #431407;
+  --color-text-secondary: #9ca3af;
+  --color-text-disabled: #4b5563;
+  --color-status-ok-bg: #052e16;
+  --color-status-warn-bg: #431407;
+  --color-status-error-bg: #450a0a;
+  /* trace-map-leitstand UX gate V5: text-on-status-error-bg pairing
+   * (the dummy's own choice): #fca5a5 on #450a0a = 8.51:1 WCAG AA;
+   * the plain error token (#ef4444) only reaches 4.29:1 there. */
+  --color-status-error-text: #fca5a5;
+  --color-base-400: #0d1117;
+  /* media-security-admin-control/5a-admin-media-table (DESIGN.md D2/D6/D7):
+   * net-new media-state badge vocabulary, distinct from the ops traffic-light
+   * tokens above (so "a file is available" never reads as generic ops "OK"). */
+  --color-media-processing: #f59e0b;
+  --color-media-released: #14b8a6;
+  --color-media-infected: #ef4444;
+  --color-media-blocked: #fb7185;
+  --color-media-terminal: #6b7280;
+
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --text-display: 2.25rem;
+  --text-display--line-height: 1.2;
+  --text-display--font-weight: 700;
+  --text-display--letter-spacing: -0.02em;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.2;
+  --text-heading--font-weight: 600;
+  --text-heading--letter-spacing: -0.02em;
+  --text-body: 1rem;
+  --text-body--line-height: 1.6;
+  --text-body--font-weight: 400;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-caption--font-weight: 400;
+  --text-caption--letter-spacing: 0.08em;
+  --text-mono: 0.875rem;
+  --text-mono--line-height: 1.5;
+  --text-mono--font-weight: 400;
+}
+
+/* Tailwind 4 changed the default border colour from gray-200 to currentColor;
+ * keep the Tailwind 3 look so every bare `border` utility renders as before. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: #e5e7eb;
+  }
+}
+
+/* DaisyUI 5 visual-parity restore (admin UI must look as it did on DaisyUI 4).
+ *
+ * LAYER NOTE: DaisyUI 5 emits all its components in sublayers NESTED INSIDE
+ * `@layer utilities` (daisyui.l1.l2.l3 ...). Cascade-layer order beats specificity, so
+ * overrides in `@layer components` (a lower layer) can never win. Rules declared
+ * directly in `@layer utilities` rank above every nested sublayer regardless of
+ * specificity. They are wrapped in :where() (specificity 0) so that real Tailwind
+ * utilities (w-full, w-64, h-8, ...), which sit in the same layer, still override them.
+ *
+ * - `.input/.select/.textarea` now cap at clamp(3rem,20rem,100%); DaisyUI 4 had no
+ *   width, so controls stretched inside flex-col labels. `width:auto` restores that.
+ * - Default-size controls are 2.5rem tall in DaisyUI 5 (was 3rem). xs/sm/lg/xl sizes
+ *   are unchanged, so only the unsized/md variants are bumped back to 3rem.
+ * - DaisyUI 4 rendered badges and toggles as pills (--rounded-badge 1.9rem); DaisyUI 5
+ *   drives both from --radius-selector, which is kept small for the checkbox. */
+@layer utilities {
+  :where(.input, .select, .textarea) {
+    width: auto;
+  }
+  :where(.input:not(.input-xs, .input-sm, .input-lg, .input-xl)) {
+    --in-size-mul: 12;
+  }
+  :where(.select:not(.select-xs, .select-sm, .select-lg, .select-xl)) {
+    --sl-size-mul: 12;
+  }
+  :where(.btn:not(.btn-xs, .btn-sm, .btn-lg, .btn-xl)) {
+    --size: 3rem;
+  }
+  :where(.badge, .toggle) {
+    --radius-selector: 1.9rem;
+  }
+}
+
+/* Tailwind 4 preflight dropped `cursor:pointer` on buttons. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 /* ─────────────────────────────────────────────────────────────────────────
  * Trace Map "Leitstand" (enhanced-logging/trace-map-leitstand)
  *
  * Visual states per the design spec §2 / trace-map-leitstand-dummy.html,
- * using the Obsidian theme's own color values (tailwind.config.js).
+ * using the Obsidian theme's own color values (the nebu theme above).
  * Status colors are reserved for health; primary orange is selection/focus
  * ONLY. All animations are pure CSS and disabled under
  * prefers-reduced-motion (AC10 — blocking accessibility requirement).
@@ -294,8 +444,12 @@
  * color is never the only signal — every badge also carries a leading
  * aria-hidden icon + the (always-distinct-per-state) visible text label, so a
  * colorblind operator still gets the semantic from wording, not hue alone.
+ *
+ * Declared in `@layer utilities` (directly, not nested) so they outrank DaisyUI 5's
+ * `.badge{background-color:var(--badge-bg);color:var(--badge-fg)}`, which lives in a
+ * sublayer nested in `utilities` (a lower `components` layer would always lose).
  * ──────────────────────────────────────────────────────────────────────── */
-@layer components {
+@layer utilities {
   .media-badge--processing {
     background-color: #f59e0b; /* media-processing amber */
     color: #1c1917;

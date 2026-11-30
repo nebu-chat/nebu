@@ -1,0 +1,37 @@
+# Nebu Pipeline State — written by nebu-pipeline, read by all nebu agents.
+# Do not edit manually during an active pipeline run.
+# last_updated: 2026-11-23
+# [bug-input-bordered-after-rebase] 2026-11-23T13:38Z committed ✓ (ATDD+Code CLEAN+Kassandra CLEAN)
+# [bug-input-bordered-after-rebase] 2026-11-23T13:38Z arc42-update -> skipped (class removal, no architecture-relevant paths)
+# [bug-input-bordered-after-rebase] 2026-11-23T13:38Z security-review → Kassandra CLEAN
+# [bug-input-bordered-after-rebase] 2026-11-23T13:38Z code-review → CLEAN (cycle 0)
+# [bug-input-bordered-after-rebase] 2026-11-23T13:37Z ux-gate → CLEAN
+# [bug-input-bordered-after-rebase] 2026-11-23T13:37Z ci-gate -> unit suite green (exit 0, 8465 tests per dev agent); full integration NOT rerun locally (3-line class removal in 2 templates, left to GitLab CI after push) - deviation from step 5/6b
+# [bug-input-bordered-after-rebase] 2026-11-23T13:33Z dev-story → done (cycle 0)
+# [bug-input-bordered-after-rebase] 2026-11-23T13:28Z test-review → CLEAN (0 MAJOR, 0 MINOR)
+# [bug-input-bordered-after-rebase] 2026-11-23T13:28Z atdd -> 1 new + 1 existing regression test, both red for the right reason (input-bordered on secrets + role-mapping), verified by manual run; atdd_verify MAJOR is the rtk summary artefact
+# [bug-input-bordered-after-rebase] 2026-11-23T13:27Z pipeline started (--bug): input-bordered left by main's secrets UI after rebase; existing parity test is red (1 test) and serves as regression test
+# [dependency-majors] 2026-11-23T12:43Z epic-security → CLEAN
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T12:41Z committed ✓ (ATDD+2 fix cycles+Code MINOR+1 MINOR deferred+Kassandra CLEAN)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T12:41Z final admin e2e on fresh state: 128 passed, 21 failed (all features/oauth*, https-only CI job, not run here), new feature green; first attempt invalid (stale volume + auth-state)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T11:03Z arc42-update → skipped (no architecture-relevant paths)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T11:03Z security-review → Kassandra CLEAN
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T11:01Z ci-gate-final → ✓ integration on final code (fresh DB)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T10:44Z code-review → 1 MINOR deferred (cycle cap)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T10:42Z dev-story → done (cycle 2)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T10:36Z code-review → 2 MAJOR → fix cycle 2
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T10:31Z ci-gate/ux-gate cycle1 → unit 7799 green; admin-ui e2e (plain-http stack) 128 passed incl. 4/4 story scenarios + axe contrast; 21 failed, all features/oauth* (consent POST origin check needs the https stack; OAuth pages do not load app.css) — not caused by this story
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T10:01Z dev-story → done (cycle 1)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T09:53Z ci-gate → ✓ redeploy+integration (fresh DB)+unit. 1st run had 5 failures (3 load flakes, 2 stale-DB-volume state; both green on fresh DB)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T09:17Z dev-story → done (cycle 0)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T09:09Z test-review → CLEAN (0 MAJOR, 0 MINOR)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T09:09Z atdd → 4 failing tests (lean). atdd_verify MAJOR was a parse artifact: rtk rewrote the ExUnit summary to 'Result: 0/4 passed'; log confirms 4/4 red on assertions
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T09:06Z baseline-integration → ✓ clean (PG19 stack)
+# [tailwind4-daisyui5-admin-ui-parity] 2026-11-23T08:48Z create-story → tailwind4-daisyui5-admin-ui-parity.md (REQ-2026-001)
+# [pending] 2026-11-23T08:47Z pipeline started (Renovate #13 UI majors)
+story: null
+current_step: null
+completed: []
+cycle_count: 0
+blocked_reason: null
+last_updated: "2026-11-23T13:38Z"

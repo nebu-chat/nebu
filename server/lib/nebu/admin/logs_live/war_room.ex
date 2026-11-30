@@ -698,24 +698,24 @@ defmodule Nebu.Admin.LogsLive.WarRoom do
         phx-submit="start_war_room"
         class="flex flex-col gap-2 max-w-md"
       >
-        <label class="form-control">
-          <span class="label-text">Reason</span>
+        <label class="flex flex-col">
+          <span class="text-sm">Reason</span>
           <input
             type="text"
             name="reason"
             required
             placeholder="e.g. sync bug investigation"
-            class="input input-bordered input-sm"
+            class="input input-sm"
           />
         </label>
 
-        <label class="form-control">
-          <span class="label-text">Scope</span>
+        <label class="flex flex-col">
+          <span class="text-sm">Scope</span>
           <select
             name="scope"
             data-testid="war-room-scope-select"
             phx-change="scope_changed"
-            class="select select-bordered select-sm"
+            class="select select-sm"
           >
             <option value="">-- select scope --</option>
             <option value="all" selected={@form_scope == "all"}>all endpoints</option>
@@ -727,7 +727,7 @@ defmodule Nebu.Admin.LogsLive.WarRoom do
         <div
           :if={@form_scope == "exclusive"}
           data-testid="war-room-exclusive-options"
-          class="border border-base-300 rounded p-2 flex flex-col gap-1"
+          class="border border-base-300 rounded-sm p-2 flex flex-col gap-1"
         >
           <p class="text-xs text-text-secondary mb-1">Exclude these endpoints from capture:</p>
           <label :for={route <- TraceMap.long_polling_endpoints()} class="flex items-center gap-2 text-sm">
@@ -740,42 +740,42 @@ defmodule Nebu.Admin.LogsLive.WarRoom do
               type="text"
               name="exclusive_other"
               placeholder="/custom/noisy/route"
-              class="input input-bordered input-xs"
+              class="input input-xs"
             />
           </label>
         </div>
 
-        <label class="form-control">
-          <span class="label-text">user_id (optional)</span>
-          <input type="text" name="user_id" placeholder="@alice:localhost" class="input input-bordered input-sm" />
+        <label class="flex flex-col">
+          <span class="text-sm">user_id (optional)</span>
+          <input type="text" name="user_id" placeholder="@alice:localhost" class="input input-sm" />
         </label>
 
-        <label class="form-control">
-          <span class="label-text">device_id (optional)</span>
-          <input type="text" name="device_id" placeholder="GHTYAJSQZD" class="input input-bordered input-sm" />
+        <label class="flex flex-col">
+          <span class="text-sm">device_id (optional)</span>
+          <input type="text" name="device_id" placeholder="GHTYAJSQZD" class="input input-sm" />
         </label>
 
-        <label class="form-control">
-          <span class="label-text">max_entries</span>
+        <label class="flex flex-col">
+          <span class="text-sm">max_entries</span>
           <input
             type="number"
             name="max_entries"
             value="100"
             min="10"
             max="10000"
-            class="input input-bordered input-sm"
+            class="input input-sm"
           />
         </label>
 
-        <label class="form-control">
-          <span class="label-text">max_duration_s</span>
+        <label class="flex flex-col">
+          <span class="text-sm">max_duration_s</span>
           <input
             type="number"
             name="max_duration_s"
             value="300"
             min="10"
             max="3600"
-            class="input input-bordered input-sm"
+            class="input input-sm"
           />
         </label>
 
@@ -825,7 +825,7 @@ defmodule Nebu.Admin.LogsLive.WarRoom do
           navigate={"/admin/logs/war-room/" <> session.id}
           data-testid="war-room-session-row"
           data-room-id={session.id}
-          class="block card card-compact bg-base-100 border border-base-300 p-3 hover:bg-base-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          class="block card card-sm bg-base-100 border border-base-300 p-3 hover:bg-base-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           <div class="flex items-center gap-3 text-sm flex-wrap">
             <span data-testid="war-room-session-status" class="font-semibold">{status_badge_text(session)}</span>
@@ -897,7 +897,7 @@ defmodule Nebu.Admin.LogsLive.WarRoom do
           :for={entry <- @entries}
           data-testid="request-row"
           data-request-id={entry.request_id}
-          class="card card-compact bg-base-100 border-l-4 border-base-300 p-3"
+          class="card card-sm bg-base-100 border-l-4 border-base-300 p-3"
         >
           <div class="flex items-center gap-3 text-sm flex-wrap">
             <span class="font-mono text-xs text-text-secondary whitespace-nowrap">{format_dt(entry.inserted_at)}</span>

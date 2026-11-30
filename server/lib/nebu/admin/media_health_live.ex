@@ -227,7 +227,7 @@ defmodule Nebu.Admin.MediaHealthLive do
     <section
       :if={@open_alerts != []}
       aria-labelledby="media-alerts-heading"
-      class="p-4 rounded border border-base-300 mb-6"
+      class="p-4 rounded-sm border border-base-300 mb-6"
     >
       <h2 id="media-alerts-heading" class="text-body font-semibold mb-2">Offene Alerts</h2>
 
@@ -289,7 +289,7 @@ defmodule Nebu.Admin.MediaHealthLive do
               id={"diagnosis-reason-#{alert.id}"}
               name="reason"
               value={alert.message}
-              class="input input-bordered input-sm"
+              class="input input-sm"
             />
             <button type="submit" class="btn btn-sm btn-warning">
               Live-Diagnose starten
@@ -304,7 +304,7 @@ defmodule Nebu.Admin.MediaHealthLive do
     </p>
 
     <div class="space-y-6">
-      <section aria-labelledby="media-health-throughput-heading" class="p-4 rounded border border-base-300">
+      <section aria-labelledby="media-health-throughput-heading" class="p-4 rounded-sm border border-base-300">
         <h2 id="media-health-throughput-heading" class="text-body font-semibold mb-2">Scan-Durchsatz</h2>
         <dl :if={not @empty?} class="grid grid-cols-2 gap-4">
           <div>
@@ -318,7 +318,7 @@ defmodule Nebu.Admin.MediaHealthLive do
         </dl>
       </section>
 
-      <section aria-labelledby="media-health-duration-heading" class="p-4 rounded border border-base-300">
+      <section aria-labelledby="media-health-duration-heading" class="p-4 rounded-sm border border-base-300">
         <h2 id="media-health-duration-heading" class="text-body font-semibold mb-2">Ø-/p95-Scan-Dauer</h2>
         <dl :if={not @empty?} class="grid grid-cols-2 gap-4">
           <div>
@@ -332,12 +332,12 @@ defmodule Nebu.Admin.MediaHealthLive do
         </dl>
       </section>
 
-      <section aria-labelledby="media-health-backlog-heading" class="p-4 rounded border border-base-300">
+      <section aria-labelledby="media-health-backlog-heading" class="p-4 rounded-sm border border-base-300">
         <h2 id="media-health-backlog-heading" class="text-body font-semibold mb-2">Backlog-Tiefe</h2>
         <p :if={not @empty?} data-testid="backlog-depth">{format_count(@latest.backlog_depth)}</p>
       </section>
 
-      <section aria-labelledby="media-health-error-rate-heading" class="p-4 rounded border border-base-300">
+      <section aria-labelledby="media-health-error-rate-heading" class="p-4 rounded-sm border border-base-300">
         <h2 id="media-health-error-rate-heading" class="text-body font-semibold mb-2">Fehlerrate</h2>
         <dl :if={not @empty?} class="grid grid-cols-2 gap-4">
           <div>
@@ -352,7 +352,7 @@ defmodule Nebu.Admin.MediaHealthLive do
       </section>
     </div>
 
-    <section aria-labelledby="clamav-status-heading" class="p-4 rounded border border-base-300 mt-6">
+    <section aria-labelledby="clamav-status-heading" class="p-4 rounded-sm border border-base-300 mt-6">
       <h2 id="clamav-status-heading" class="text-body font-semibold mb-2">ClamAV-Status</h2>
 
       <%!-- UX gate (2026-07-20): this section re-renders on the same 2s

@@ -1,0 +1,3 @@
+fix(pipeline): bug-input-bordered-after-rebase
+
+Pipeline: ATDD, Code CLEAN, Kassandra CLEAN.

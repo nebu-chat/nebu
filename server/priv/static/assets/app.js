@@ -1246,10 +1246,10 @@ window.addEventListener("pageshow",clear)})();
 
   function buildRetentionLabel(labelText, name, value, min, max, ariaLabel) {
     var label = document.createElement("label");
-    label.className = "form-control";
+    label.className = "flex flex-col";
 
     var span = document.createElement("span");
-    span.className = "label-text";
+    span.className = "text-sm";
     span.textContent = labelText;
     label.appendChild(span);
 
@@ -1261,7 +1261,7 @@ window.addEventListener("pageshow",clear)})();
     input.setAttribute("aria-label", ariaLabel);
     input.min = min;
     input.max = max;
-    input.className = "input input-bordered input-sm";
+    input.className = "input input-sm";
     label.appendChild(input);
 
     return label;

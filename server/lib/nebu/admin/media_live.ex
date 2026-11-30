@@ -1032,46 +1032,46 @@ defmodule Nebu.Admin.MediaLive do
       </div>
 
       <form id="media-filter-form" phx-change="filter_changed" class="flex flex-wrap gap-4 items-end">
-        <div class="form-control">
-          <label for="media-filter-mime" class="label-text-alt">MIME-Typ</label>
+        <div class="flex flex-col">
+          <label for="media-filter-mime" class="text-xs">MIME-Typ</label>
           <input
             type="text"
             id="media-filter-mime"
             name="mime_prefix"
             value={@filters.mime_prefix}
             placeholder="z. B. application/pdf"
-            class="input input-bordered input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+            class="input input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
           />
         </div>
-        <div class="form-control">
-          <label for="media-filter-uploader" class="label-text-alt">Uploader</label>
+        <div class="flex flex-col">
+          <label for="media-filter-uploader" class="text-xs">Uploader</label>
           <input
             type="text"
             id="media-filter-uploader"
             name="uploader"
             value={@filters.uploader}
             placeholder="@user:server"
-            class="input input-bordered input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+            class="input input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
           />
         </div>
-        <div class="form-control">
-          <label for="media-filter-from" class="label-text-alt">Von</label>
+        <div class="flex flex-col">
+          <label for="media-filter-from" class="text-xs">Von</label>
           <input
             type="date"
             id="media-filter-from"
             name="uploaded_from"
             value={date_input_value(@filters.uploaded_from)}
-            class="input input-bordered input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+            class="input input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
           />
         </div>
-        <div class="form-control">
-          <label for="media-filter-to" class="label-text-alt">Bis</label>
+        <div class="flex flex-col">
+          <label for="media-filter-to" class="text-xs">Bis</label>
           <input
             type="date"
             id="media-filter-to"
             name="uploaded_to"
             value={date_input_value(@filters.uploaded_to)}
-            class="input input-bordered input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+            class="input input-sm focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
           />
         </div>
       </form>
@@ -1079,7 +1079,7 @@ defmodule Nebu.Admin.MediaLive do
 
     <div
       :if={MapSet.size(@selected_ids) > 0}
-      class="mb-4 p-3 rounded bg-base-200 border border-base-300 flex items-center justify-between gap-4"
+      class="mb-4 p-3 rounded-sm bg-base-200 border border-base-300 flex items-center justify-between gap-4"
       role="region"
       aria-label="Auswahl-Aktionen"
     >
@@ -1197,7 +1197,7 @@ defmodule Nebu.Admin.MediaLive do
                     id={"block-reason-" <> row.media_id}
                     name="reason"
                     placeholder="Grund (optional)"
-                    class="input input-bordered input-xs w-28 focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+                    class="input input-xs w-28 focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
                   />
                   <button
                     type="submit"
@@ -1360,15 +1360,15 @@ defmodule Nebu.Admin.MediaLive do
           phx-change="validate_override_reason"
         >
           <input type="hidden" name="media_id" value={@confirm_override_media_id} />
-          <div class="form-control mb-4 text-left">
-            <label class="label-text-alt" for="override-reason-input">
+          <div class="flex flex-col mb-4 text-left">
+            <label class="text-xs" for="override-reason-input">
               Begründung (erforderlich)
             </label>
             <textarea
               id="override-reason-input"
               name="reason"
               required
-              class="textarea textarea-bordered textarea-sm w-full focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
+              class="textarea textarea-sm w-full focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-base-200"
             >{@override_reason}</textarea>
           </div>
           <div class="flex justify-end gap-2">

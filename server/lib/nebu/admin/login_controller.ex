@@ -98,7 +98,7 @@ defmodule Nebu.Admin.LoginController do
       </head>
       <body class="bg-base-100 text-base-content">
         <main role="main" class="min-h-screen flex items-center justify-center p-6">
-          <div class="card bg-base-200 shadow p-8 max-w-sm w-full">
+          <div class="card bg-base-200 shadow-sm p-8 max-w-sm w-full">
             <h1 class="text-xl font-bold mb-4">Nebu Admin</h1>
             <p class="mb-4 text-base-content/70">Sign in to manage this instance.</p>
             <a href="/admin/login/start" class="btn btn-primary w-full" role="button">

@@ -89,7 +89,7 @@ defmodule Nebu.Admin.DashboardLive do
 
   defp stat_card(assigns) do
     ~H"""
-    <div class="card bg-base-200 shadow-sm">
+    <div class="card bg-base-200 shadow-xs">
       <div class="card-body py-4">
         <div class="card-title text-base">{@label}</div>
         <div class={["text-display", @tone]}>{@value}</div>

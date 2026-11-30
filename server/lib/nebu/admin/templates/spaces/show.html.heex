@@ -27,13 +27,13 @@
     >
       <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
       <input type="hidden" name="_click_proof" value="" data-click-proof />
-      <label class="form-control w-full mb-3">
-        <span class="label-text">Name</span>
-        <input type="text" name="name" value={@space.name} class="input input-bordered w-full" />
+      <label class="flex flex-col w-full mb-3">
+        <span class="text-sm">Name</span>
+        <input type="text" name="name" value={@space.name} class="input w-full" />
       </label>
-      <label class="form-control w-full mb-3">
-        <span class="label-text">Topic</span>
-        <input type="text" name="topic" value={Map.get(@space, :topic, "")} class="input input-bordered w-full" />
+      <label class="flex flex-col w-full mb-3">
+        <span class="text-sm">Topic</span>
+        <input type="text" name="topic" value={Map.get(@space, :topic, "")} class="input w-full" />
       </label>
       <button type="submit" class="btn btn-primary" role="button">Save</button>
     </form>
@@ -46,7 +46,7 @@
       >
         <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
         <input type="hidden" name="_click_proof" value="" data-click-proof />
-        <label class="cursor-pointer label gap-2 justify-start">
+        <label class="cursor-pointer flex items-center select-none py-2 px-1 gap-2 justify-start">
           <span>Auto-join this space for new users</span>
           <button
             type="submit"
@@ -76,13 +76,14 @@
       >
         <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
         <input type="hidden" name="_click_proof" value="" data-click-proof />
-        <div class="form-control grow">
-          <label class="label-text">Child room id</label>
+        <div class="flex flex-col grow">
+          <label for="child_room_id" class="text-sm">Child room id</label>
           <input
             type="text"
+            id="child_room_id"
             name="child_room_id"
             placeholder="!room:server"
-            class="input input-bordered w-full"
+            class="input w-full"
           />
         </div>
         <button type="submit" class="btn btn-primary" role="button">Add</button>
@@ -130,14 +131,14 @@
         <input type="hidden" name="_click_proof" value="" data-click-proof />
         <%!-- Free-text input progressively enhanced by the CSP-safe fetch typeahead in
              app.js (admin-add-user-autocomplete); shares the rooms widget. --%>
-        <div class="form-control grow relative" data-role="user-autocomplete">
-          <label for="space-add-member-user-id" class="label-text">Add user</label>
+        <div class="flex flex-col grow relative" data-role="user-autocomplete">
+          <label for="space-add-member-user-id" class="text-sm">Add user</label>
           <input
             type="text"
             id="space-add-member-user-id"
             name="user_id"
             placeholder="@user:server"
-            class="input input-bordered w-full"
+            class="input w-full"
             data-field="add-member-user-id"
             autocomplete="off"
             aria-label="Matrix user id to add"

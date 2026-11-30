@@ -40,11 +40,11 @@
     >
       <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
       <input type="hidden" name="_click_proof" value="" data-click-proof />
-      <label class="form-control w-full mb-3">
-        <span class="label-text">Visibility</span>
+      <label class="flex flex-col w-full mb-3">
+        <span class="text-sm">Visibility</span>
         <select
           name="visibility"
-          class="select select-bordered w-full"
+          class="select w-full"
           data-field="visibility"
           aria-label="Room visibility"
         >
@@ -122,8 +122,8 @@
     >
       <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
       <input type="hidden" name="_click_proof" value="" data-click-proof />
-      <div class="form-control grow relative" data-role="user-autocomplete">
-        <label for="add-member-user-id" class="label-text">
+      <div class="flex flex-col grow relative" data-role="user-autocomplete">
+        <label for="add-member-user-id" class="text-sm">
           Add user
         </label>
         <input
@@ -131,7 +131,7 @@
           id="add-member-user-id"
           name="user_id"
           placeholder="@user:server"
-          class="input input-bordered w-full"
+          class="input w-full"
           data-field="add-member-user-id"
           autocomplete="off"
           aria-label="Matrix user id to add"

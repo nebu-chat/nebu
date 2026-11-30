@@ -368,14 +368,14 @@ defmodule Nebu.Admin.BootstrapLive do
       </div>
 
       <form :if={not @completed and @step == 1} id="bootstrap-step-1" phx-submit="save_step">
-        <label class="form-control">
-          <span class="label-text">Instance Name</span>
+        <label class="flex flex-col">
+          <span class="text-sm">Instance Name</span>
           <input
             type="text"
             name="instance_name"
             aria-label="Instance Name"
             value={@draft["instance_name"]}
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
@@ -386,62 +386,62 @@ defmodule Nebu.Admin.BootstrapLive do
         <%!-- oidc-bootstrap-only-config (ADR-022): OIDC is configured EXCLUSIVELY via
               this wizard (server_config). There is no env-var config path and no
               env-lock mode — every field is always editable and required. --%>
-        <label class="form-control">
-          <span class="label-text">OIDC Issuer URL</span>
+        <label class="flex flex-col">
+          <span class="text-sm">OIDC Issuer URL</span>
           <input
             type="url"
             name="oidc_issuer"
             aria-label="OIDC Issuer URL"
             value={@draft["oidc_issuer"]}
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
-        <label class="form-control mt-2">
-          <span class="label-text">OIDC Client ID</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">OIDC Client ID</span>
           <input
             type="text"
             name="oidc_client_id"
             aria-label="OIDC Client ID"
             value={@draft["oidc_client_id"]}
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
-        <label class="form-control mt-2">
-          <span class="label-text">OIDC Client Secret</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">OIDC Client Secret</span>
           <input
             type="password"
             name="oidc_client_secret"
             aria-label="OIDC Client Secret"
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
         <%!-- Audience is REQUIRED — an absent audience permanently breaks Matrix
               Bearer-token validation (OidcPlug fail-closed). --%>
-        <label class="form-control mt-2">
-          <span class="label-text">OIDC Audience</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">OIDC Audience</span>
           <input
             type="text"
             name="oidc_audience"
             aria-label="OIDC Audience"
             value={@draft["oidc_audience"]}
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
         <%!-- JWKS URI is REQUIRED — no OIDC discovery is implemented, so a blank URI
               means JwksCache gets nil and returns no signing keys, causing every Bearer
               token to be rejected with 401 permanently. --%>
-        <label class="form-control mt-2">
-          <span class="label-text">JWKS URI</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">JWKS URI</span>
           <input
             type="url"
             name="oidc_jwks_uri"
             aria-label="JWKS URI"
             value={@draft["oidc_jwks_uri"]}
-            class="input input-bordered"
+            class="input"
             required
           />
         </label>
@@ -454,46 +454,46 @@ defmodule Nebu.Admin.BootstrapLive do
         <p class="mb-4 text-base-content/70">
           Map your IdP's claims (defaults shown), then authenticate to pick the admin group claim.
         </p>
-        <label class="form-control">
-          <span class="label-text">User-ID claim</span>
+        <label class="flex flex-col">
+          <span class="text-sm">User-ID claim</span>
           <input
             type="text"
             name="oidc_user_id_claim"
             aria-label="User-ID claim"
             value={@draft["oidc_user_id_claim"] || "sub"}
-            class="input input-bordered"
+            class="input"
           />
         </label>
-        <label class="form-control mt-2">
-          <span class="label-text">Display-name claim</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">Display-name claim</span>
           <input
             type="text"
             name="oidc_displayname_claim"
             aria-label="Display-name claim"
             value={@draft["oidc_displayname_claim"] || "name"}
-            class="input input-bordered"
+            class="input"
           />
         </label>
-        <label class="form-control mt-2">
-          <span class="label-text">Email claim</span>
+        <label class="flex flex-col mt-2">
+          <span class="text-sm">Email claim</span>
           <input
             type="text"
             name="oidc_email_claim"
             aria-label="Email claim"
             value={@draft["oidc_email_claim"] || "email"}
-            class="input input-bordered"
+            class="input"
           />
         </label>
 
         <%!-- OIDC refresh mode (story oidc-refresh-mode-config, AC4/AC6). Two native
               <select>s so the operator can pick offline/online per client at bootstrap;
               defaults Matrix=offline / Admin=online preselected. --%>
-        <fieldset class="mt-4 border border-base-300 rounded p-3">
-          <legend class="label-text font-semibold px-1">OIDC refresh mode</legend>
+        <fieldset class="mt-4 border border-base-300 rounded-sm p-3">
+          <legend class="text-sm font-semibold px-1">OIDC refresh mode</legend>
 
-          <label class="form-control mt-2">
-            <span class="label-text">Matrix client refresh mode</span>
-            <select name="matrix_oidc_refresh_mode" aria-label="Matrix refresh mode" class="select select-bordered">
+          <label class="flex flex-col mt-2">
+            <span class="text-sm">Matrix client refresh mode</span>
+            <select name="matrix_oidc_refresh_mode" aria-label="Matrix refresh mode" class="select">
               <option value="offline" selected={(@draft["matrix_oidc_refresh_mode"] || "offline") == "offline"}>
                 offline (offline_access)
               </option>
@@ -503,9 +503,9 @@ defmodule Nebu.Admin.BootstrapLive do
             </select>
           </label>
 
-          <label class="form-control mt-2">
-            <span class="label-text">Admin client refresh mode</span>
-            <select name="admin_oidc_refresh_mode" aria-label="Admin refresh mode" class="select select-bordered">
+          <label class="flex flex-col mt-2">
+            <span class="text-sm">Admin client refresh mode</span>
+            <select name="admin_oidc_refresh_mode" aria-label="Admin refresh mode" class="select">
               <option value="offline" selected={@draft["admin_oidc_refresh_mode"] == "offline"}>
                 offline (offline_access)
               </option>

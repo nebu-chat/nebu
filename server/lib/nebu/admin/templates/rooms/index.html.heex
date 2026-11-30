@@ -12,8 +12,8 @@
 
   <%!-- Status filter: GET query param (no LiveView event) --%>
   <form id="room-filter-form" method="get" action="/admin/rooms" class="mb-4 max-w-xs" data-form="room-filter">
-    <div class="form-control w-full mb-2">
-      <label for="room-search" class="label-text">Search rooms</label>
+    <div class="flex flex-col w-full mb-2">
+      <label for="room-search" class="text-sm">Search rooms</label>
       <input
         type="search"
         id="room-search"
@@ -22,15 +22,15 @@
         maxlength="100"
         placeholder="Room name or id"
         autocomplete="off"
-        class="input input-bordered w-full"
+        class="input w-full"
         data-field="room-search"
       />
     </div>
-    <label class="form-control w-full">
-      <span class="label-text">Status</span>
+    <label class="flex flex-col w-full">
+      <span class="text-sm">Status</span>
       <select
         name="status"
-        class="select select-bordered w-full"
+        class="select w-full"
         data-field="status-filter"
         aria-label="Filter rooms by status"
       >
@@ -79,7 +79,7 @@
           >
             <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
             <input type="hidden" name="_click_proof" value="" data-click-proof />
-            <label class="cursor-pointer label gap-2">
+            <label class="cursor-pointer flex items-center justify-between select-none py-2 px-1 gap-2">
               <span class="sr-only">
                 Toggle auto-join for {room_display_name(room)}
               </span>

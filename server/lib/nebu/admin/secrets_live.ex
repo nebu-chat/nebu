@@ -456,7 +456,7 @@ defmodule Nebu.Admin.SecretsLive do
                     <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
                     <input type="hidden" name="_click_proof" value="" data-click-proof />
                     <label for={"secret-value-" <> e.name} class="text-sm">New value for {e.label}</label>
-                    <input id={"secret-value-" <> e.name} type="password" name="secret[value]" autocomplete="new-password" class="input input-bordered input-sm" disabled={not e.status.writable?} aria-describedby={"secret-status-" <> e.name} />
+                    <input id={"secret-value-" <> e.name} type="password" name="secret[value]" autocomplete="new-password" class="input input-sm" disabled={not e.status.writable?} aria-describedby={"secret-status-" <> e.name} />
                     <span id={"secret-status-" <> e.name} class="text-xs text-base-content/70">
                       {if e.status.writable?, do: "Write-only: the current value is never shown.", else: "Set by environment — read-only."}
                     </span>

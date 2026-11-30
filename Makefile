@@ -10,7 +10,7 @@
 ELIXIR_IMAGE ?= elixir:1.20.5-otp-29-alpine
 DOCKER_ELIXIR = docker run --rm -v $(PWD):/workspace -w /workspace $(ELIXIR_IMAGE)
 DOCKER_TOFU   = docker run --rm --entrypoint sh -v $(PWD):/workspace -w /workspace ghcr.io/opentofu/opentofu:1.9
-DOCKER_HELM   = docker run --rm --entrypoint sh -v $(PWD):/workspace -w /workspace alpine/helm:3.17
+DOCKER_HELM   = docker run --rm --entrypoint sh -v $(PWD):/workspace -w /workspace alpine/helm:4.3
 
 # Registry used for release images — override by setting CI_REGISTRY_IMAGE in the environment.
 CI_REGISTRY_IMAGE ?= registry.gitlab.com/philippb/open-chat
@@ -282,7 +282,7 @@ test-matrix-compat:
 		--network=nebu_default \
 		-e NEBU_MATRIX_URL=http://server:8008 \
 		-e NEBU_DEX_URL=http://dex:5556 \
-		node:22-alpine \
+		node:26-alpine \
 		sh -c "npm ci && node smoke_test.js"
 
 ## test-load-silber: Silber-Tier load test — 500 concurrent VUs via k6 (optional gate — not part of test-integration)
@@ -469,10 +469,10 @@ test-compose-minio:
 
 ## assets: Build the Admin UI stylesheet (Tailwind + DaisyUI, "nebu"/Obsidian theme) into
 ## server/priv/static/assets/app.css. Runs in a Node container — no local npm required.
-## Run after changing the admin LiveView templates or server/assets/{tailwind.config.js,css/app.css}.
+## Run after changing the admin LiveView templates or server/assets/css/app.css (Tailwind 4 CSS-first config).
 ## (The server Docker image rebuilds this automatically via its `assets` stage.)
 assets:
-	docker run --rm -v $(PWD):/workspace -w /workspace/server/assets node:20-alpine \
+	docker run --rm -v $(PWD):/workspace -w /workspace/server/assets node:26-alpine \
 		sh -c "npm ci --no-audit --no-fund && npm run build"
 
 ## gen-api: REMOVED — Go server stub generation is obsolete (full-elixir-stack migration).

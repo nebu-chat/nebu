@@ -120,8 +120,8 @@
         provide a second, redundant discoverability signal. --%>
   <div id="info-retention-live" aria-live="polite" aria-atomic="true">
     <div :if={@state.info_enabled} id="info-retention-fields" data-testid="retention-fields" data-bubble-value="info" class="mb-4 flex flex-wrap gap-4 items-end">
-      <label class="form-control">
-        <span class="label-text">Retention: days</span>
+      <label class="flex flex-col">
+        <span class="text-sm">Retention: days</span>
         <input
           type="number"
           name="info_days"
@@ -130,11 +130,11 @@
           aria-label="INFO retention days"
           min="0"
           max="90"
-          class="input input-bordered input-sm"
+          class="input input-sm"
         />
       </label>
-      <label class="form-control">
-        <span class="label-text">Retention: max entries</span>
+      <label class="flex flex-col">
+        <span class="text-sm">Retention: max entries</span>
         <input
           type="number"
           name="info_max_entries"
@@ -143,7 +143,7 @@
           aria-label="INFO retention max entries"
           min="0"
           max="10000"
-          class="input input-bordered input-sm"
+          class="input input-sm"
         />
       </label>
     </div>
@@ -151,8 +151,8 @@
 
   <div id="debug-retention-live" aria-live="polite" aria-atomic="true">
     <div :if={@state.debug_enabled} id="debug-retention-fields" data-testid="retention-fields" data-bubble-value="debug" class="mb-4 flex flex-wrap gap-4 items-end">
-      <label class="form-control">
-        <span class="label-text">Retention: days</span>
+      <label class="flex flex-col">
+        <span class="text-sm">Retention: days</span>
         <input
           type="number"
           name="debug_days"
@@ -161,11 +161,11 @@
           aria-label="DEBUG retention days"
           min="0"
           max="90"
-          class="input input-bordered input-sm"
+          class="input input-sm"
         />
       </label>
-      <label class="form-control">
-        <span class="label-text">Retention: max entries</span>
+      <label class="flex flex-col">
+        <span class="text-sm">Retention: max entries</span>
         <input
           type="number"
           name="debug_max_entries"
@@ -174,7 +174,7 @@
           aria-label="DEBUG retention max entries"
           min="0"
           max="10000"
-          class="input input-bordered input-sm"
+          class="input input-sm"
         />
       </label>
     </div>

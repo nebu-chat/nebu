@@ -968,7 +968,7 @@ defmodule Nebu.Admin.LogsLive.TraceMap do
               id="trace-map-zoom-controls"
               role="group"
               aria-label="Zoom controls"
-              class="tm-zoom-controls absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-base-300 bg-base-100/90 p-1 shadow"
+              class="tm-zoom-controls absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-lg border border-base-300 bg-base-100/90 p-1 shadow-sm"
             >
               <button
                 type="button"
@@ -1010,7 +1010,7 @@ defmodule Nebu.Admin.LogsLive.TraceMap do
               id="trace-map-pan-controls"
               role="group"
               aria-label="Pan controls"
-              class="tm-pan-controls absolute bottom-3 left-3 z-10 flex flex-col items-center gap-1 rounded-lg border border-base-300 bg-base-100/90 p-1 shadow"
+              class="tm-pan-controls absolute bottom-3 left-3 z-10 flex flex-col items-center gap-1 rounded-lg border border-base-300 bg-base-100/90 p-1 shadow-sm"
             >
               <button
                 type="button"
@@ -1109,7 +1109,7 @@ defmodule Nebu.Admin.LogsLive.TraceMap do
                   phx-click="toggle_node"
                   phx-value-key={key}
                   aria-label={"Remove filter " <> key}
-                  class="text-primary font-bold px-0.5 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                  class="text-primary font-bold px-0.5 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
                 >
                   ×
                 </button>
@@ -1232,7 +1232,7 @@ defmodule Nebu.Admin.LogsLive.TraceMap do
                       id={"tm-insp-level-" <> node_dom_key(@inspected_node.key)}
                       name="min_level"
                       data-testid="trace-map-inspector-level-select"
-                      class="select select-bordered select-sm"
+                      class="select select-sm"
                     >
                       <option
                         :for={level <- @ui_levels}
@@ -1254,7 +1254,7 @@ defmodule Nebu.Admin.LogsLive.TraceMap do
                       id={"tm-insp-retention-" <> node_dom_key(@inspected_node.key)}
                       name="retention_days"
                       data-testid="trace-map-inspector-retention-select"
-                      class="select select-bordered select-sm"
+                      class="select select-sm"
                     >
                       <option
                         :for={{value, text} <- retention_options()}

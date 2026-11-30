@@ -512,7 +512,7 @@ Then('the Trace Map war-room banner shows an elapsed time', async ({ page }: { p
   await expect(bannerLocator(page)).toContainText(/\d{2}:\d{2}/, { timeout: 10_000 });
 });
 
-When('the operator clicks {string} on the Trace Map war-room banner', async ({ page }: { page: Page }) => {
+When('the operator clicks {string} on the Trace Map war-room banner', async ({ page }: { page: Page }, _label: string) => {
   await bannerLocator(page).locator('[data-testid="trace-map-war-room-open-link"]').click();
 });
 
