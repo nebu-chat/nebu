@@ -18,7 +18,7 @@
  *       -e NEBU_DEX_URL=http://dex:5556 \
  *       -e NEBU_TEST_USER=kai@example.com \
  *       -e NEBU_TEST_PASSWORD=changeme \
- *       node:22-alpine \
+ *       node:26-alpine \
  *       sh -c "npm ci && node smoke_test.js"
  *
  * Credentials used:

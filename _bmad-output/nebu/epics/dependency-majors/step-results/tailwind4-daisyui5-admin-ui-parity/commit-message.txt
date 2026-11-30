@@ -1,0 +1,5 @@
+feat(admin): tailwind CSS 4 and DaisyUI 5 upgrade with unchanged Admin UI
+
+Pipeline: ATDD, 2 fix cycles, Code MINOR, 1 MINOR deferred, Kassandra CLEAN.
+1 MINOR findings deferred (see deferred-minor.md in the step results).
+Refs: REQ-2026-001

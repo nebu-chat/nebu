@@ -39,7 +39,7 @@
 # and are copied into the build by before_script.
 pages:
   stage: deploy
-  image: node:22-alpine
+  image: node:26-alpine
   before_script:
     - mkdir -p website/dokument/architecture
     - cp -r docs/architecture/. website/dokument/architecture/
@@ -513,7 +513,7 @@ integration-test-k8s:
   stage: integration
   image: $CI_ELIXIR_IMAGE
   services:
-    - name: postgres:16-alpine
+    - name: postgres:19-alpine
       alias: postgres
       variables:
         POSTGRES_DB: nebu
@@ -599,7 +599,7 @@ validate-iac:
 # AC1: helm lint 0 warnings; AC2: helm template renders valid YAML.
 validate-helm:
   stage: verify
-  image: alpine/helm:3.17
+  image: alpine/helm:4.3
   script:
     - echo "==> Helm version"
     - helm version

@@ -27,7 +27,7 @@
       id="admin_group_claim"
       name="admin_group_claim"
       value={@value}
-      class="input input-bordered w-full"
+      class="input w-full"
       aria-describedby={if @error, do: "admin-claim-path-line admin-group-claim-error", else: "admin-claim-path-line"}
       aria-invalid={if @error, do: "true"}
       autofocus={@error != nil}
@@ -81,7 +81,7 @@
       id="compliance_group_claim_path"
       name="compliance_group_claim_path"
       value={@compliance_path}
-      class="input input-bordered w-full"
+      class="input w-full"
       aria-describedby={if @compliance_errors["compliance_group_claim_path"], do: "compliance-path-hint compliance-path-error", else: "compliance-path-hint"}
       aria-invalid={if @compliance_errors["compliance_group_claim_path"], do: "true"}
       autofocus={@compliance_errors["compliance_group_claim_path"] != nil}
@@ -97,7 +97,7 @@
       id="compliance_group_claim"
       name="compliance_group_claim"
       value={@compliance_value}
-      class="input input-bordered w-full"
+      class="input w-full"
       aria-describedby={if @compliance_errors["compliance_group_claim"], do: "compliance-value-hint compliance-claim-warning compliance-value-error", else: "compliance-value-hint compliance-claim-warning"}
       aria-invalid={if @compliance_errors["compliance_group_claim"], do: "true"}
       autofocus={@compliance_errors["compliance_group_claim"] != nil and @compliance_errors["compliance_group_claim_path"] == nil}

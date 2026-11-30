@@ -2400,7 +2400,7 @@ defmodule Nebu.Admin.Auth do
       </head>
       <body class="bg-base-100 text-base-content" data-page="bootstrap-select-claim">
         <main role="main" class="min-h-screen flex items-center justify-center p-6">
-          <form method="post" action="/admin/bootstrap/select-claim" class="card bg-base-200 shadow p-8 max-w-lg w-full">
+          <form method="post" action="/admin/bootstrap/select-claim" class="card bg-base-200 shadow-sm p-8 max-w-lg w-full">
             <input type="hidden" name="_csrf_token" value="#{esc(Plug.CSRFProtection.get_csrf_token())}" />
             <h1 class="text-xl font-bold mb-2">Bootstrap Setup</h1>
             <p class="mb-4 text-base-content/70">

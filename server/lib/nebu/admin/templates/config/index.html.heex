@@ -20,32 +20,32 @@
   <input type="hidden" name="_click_proof" value="" data-click-proof />
   <h2 class="text-heading font-semibold mb-2">OIDC scopes</h2>
 
-  <label class="form-control mt-2">
-    <span class="label-text">Matrix client scopes</span>
+  <label class="flex flex-col mt-2">
+    <span class="text-sm">Matrix client scopes</span>
     <input
       type="text"
       name="matrix_oidc_extra_scopes"
       aria-label="Matrix client scopes"
       value={scope_value(@config, "matrix_oidc_extra_scopes")}
       placeholder="profile email"
-      class="input input-bordered"
+      class="input"
     />
-    <span class="label-text-alt mt-1 text-base-content/70">
+    <span class="text-xs mt-1 text-base-content/70">
       Space-separated scope names. <code>openid</code> is always included.
     </span>
   </label>
 
-  <label class="form-control mt-2">
-    <span class="label-text">Admin client scopes</span>
+  <label class="flex flex-col mt-2">
+    <span class="text-sm">Admin client scopes</span>
     <input
       type="text"
       name="admin_oidc_extra_scopes"
       aria-label="Admin client scopes"
       value={scope_value(@config, "admin_oidc_extra_scopes")}
       placeholder="profile email groups"
-      class="input input-bordered"
+      class="input"
     />
-    <span class="label-text-alt mt-1 text-base-content/70">
+    <span class="text-xs mt-1 text-base-content/70">
       Space-separated scope names. <code>openid</code> is always included.
     </span>
   </label>
@@ -62,17 +62,17 @@
   <input type="hidden" name="_click_proof" value="" data-click-proof />
   <h2 class="text-heading font-semibold mb-2">SSO redirect schemes</h2>
 
-  <label class="form-control mt-2">
-    <span class="label-text">Additional SSO redirect schemes</span>
+  <label class="flex flex-col mt-2">
+    <span class="text-sm">Additional SSO redirect schemes</span>
     <input
       type="text"
       name="sso_extra_redirect_schemes"
       aria-label="Additional SSO redirect schemes"
       value={sso_schemes_value(@config, "sso_extra_redirect_schemes")}
       placeholder="myorg-matrix, custom-app"
-      class="input input-bordered"
+      class="input"
     />
-    <span class="label-text-alt mt-1 text-base-content/70">
+    <span class="text-xs mt-1 text-base-content/70">
       Comma-separated scheme names (case-insensitive, alphanumeric + dash/dot/plus only).
       Examples: element, schildichat, im.fluffychat.auth, myorg-matrix. Hardcoded denylist
       (javascript, data, file, vbscript, blob) cannot be overridden.
@@ -90,8 +90,8 @@
   <input type="hidden" name="_click_proof" value="" data-click-proof />
   <h2 class="text-heading font-semibold mb-2">SSO redirect origins</h2>
 
-  <div class="form-control mt-2">
-    <label for="sso-origins-input" class="label-text">Allowed SSO redirect origins</label>
+  <div class="flex flex-col mt-2">
+    <label for="sso-origins-input" class="text-sm">Allowed SSO redirect origins</label>
     <input
       type="text"
       id="sso-origins-input"
@@ -100,12 +100,12 @@
       placeholder="https://element.example.com, https://app.element.io"
       aria-describedby={sso_origins_describedby(assigns)}
       aria-invalid={if assigns[:sso_origins_error], do: "true"}
-      class="input input-bordered"
+      class="input"
     />
     <p :if={assigns[:sso_origins_error]} id="sso-origins-error" role="alert" class="mt-1 text-error">
       {assigns[:sso_origins_error]}
     </p>
-    <div id="sso-origins-help" class="label-text-alt mt-1 text-base-content/70">
+    <div id="sso-origins-help" class="text-xs mt-1 text-base-content/70">
       <p>Comma-separated https origins (scheme, host and optional port; no path or wildcard).</p>
       <p>
         <strong>Only list origins you control.</strong>
@@ -142,9 +142,9 @@
   <input type="hidden" name="_click_proof" value="" data-click-proof />
   <h2 class="text-heading font-semibold mb-2">OIDC refresh mode</h2>
 
-  <label class="form-control mt-2">
-    <span class="label-text">Matrix client refresh mode</span>
-    <select name="matrix_oidc_refresh_mode" aria-label="Matrix refresh mode" class="select select-bordered">
+  <label class="flex flex-col mt-2">
+    <span class="text-sm">Matrix client refresh mode</span>
+    <select name="matrix_oidc_refresh_mode" aria-label="Matrix refresh mode" class="select">
       <option value="offline" selected={refresh_mode(@config, "matrix_oidc_refresh_mode") == "offline"}>
         offline (offline_access)
       </option>
@@ -154,9 +154,9 @@
     </select>
   </label>
 
-  <label class="form-control mt-2">
-    <span class="label-text">Admin client refresh mode</span>
-    <select name="admin_oidc_refresh_mode" aria-label="Admin refresh mode" class="select select-bordered">
+  <label class="flex flex-col mt-2">
+    <span class="text-sm">Admin client refresh mode</span>
+    <select name="admin_oidc_refresh_mode" aria-label="Admin refresh mode" class="select">
       <option value="offline" selected={refresh_mode(@config, "admin_oidc_refresh_mode") == "offline"}>
         offline (offline_access)
       </option>
@@ -206,8 +206,8 @@
     <input type="hidden" name="_click_proof" value="" data-click-proof />
     <input type="hidden" name="oauth_enabled" value="false" />
 
-    <div class="form-control mt-2">
-      <label for="oauth-enabled-input" class="label cursor-pointer justify-start gap-2 w-fit max-w-full">
+    <div class="flex flex-col mt-2">
+      <label for="oauth-enabled-input" class="flex items-center select-none py-2 px-1 cursor-pointer justify-start gap-2 w-fit max-w-full">
         <input
           type="checkbox"
           id="oauth-enabled-input"
@@ -218,12 +218,12 @@
           aria-invalid={if Map.has_key?(@oauth_errors, :enabled), do: "true"}
           class="checkbox"
         />
-        <span class="label-text">Offer the OAuth 2.0 API</span>
+        <span class="text-sm">Offer the OAuth 2.0 API</span>
       </label>
       <p :if={@oauth_errors[:enabled]} id="oauth-enabled-error" role="alert" class="mt-1 text-error">
         {@oauth_errors[:enabled]}
       </p>
-      <p id="oauth-enabled-help" class="label-text-alt mt-1 text-base-content/70">
+      <p id="oauth-enabled-help" class="text-xs mt-1 text-base-content/70">
         Checked = on. Unchecked = off, the kill switch.
       </p>
       <p class="mt-1 text-sm text-base-content/70">
@@ -233,8 +233,8 @@
       </p>
     </div>
 
-    <div class="form-control mt-2">
-      <label for="oauth-issuer-input" class="label-text">Issuer URL</label>
+    <div class="flex flex-col mt-2">
+      <label for="oauth-issuer-input" class="text-sm">Issuer URL</label>
       <input
         type="text"
         id="oauth-issuer-input"
@@ -246,12 +246,12 @@
         inputmode="url"
         aria-describedby={oauth_describedby("oauth-issuer-help", "oauth-issuer-error", @oauth_errors, :issuer)}
         aria-invalid={if Map.has_key?(@oauth_errors, :issuer), do: "true"}
-        class="input input-bordered w-full max-w-xl"
+        class="input w-full max-w-xl"
       />
       <p :if={@oauth_errors[:issuer]} id="oauth-issuer-error" role="alert" class="mt-1 text-error">
         {@oauth_errors[:issuer]}
       </p>
-      <div id="oauth-issuer-help" class="label-text-alt mt-1 text-base-content/70">
+      <div id="oauth-issuer-help" class="text-xs mt-1 text-base-content/70">
         <p>
           The public https address of this server as your users reach it: no path, query, fragment or user name. Without a
           valid issuer OAuth stays off, whatever the checkbox says.
@@ -266,8 +266,8 @@
       </div>
     </div>
 
-    <div class="form-control mt-2">
-      <label for="oauth-ack-input" class="label cursor-pointer justify-start gap-2 w-fit max-w-full">
+    <div class="flex flex-col mt-2">
+      <label for="oauth-ack-input" class="flex items-center select-none py-2 px-1 cursor-pointer justify-start gap-2 w-fit max-w-full">
         <input
           type="checkbox"
           id="oauth-ack-input"
@@ -278,12 +278,12 @@
           aria-invalid={if Map.has_key?(@oauth_errors, :ack), do: "true"}
           class="checkbox"
         />
-        <span class="label-text">I have read the activation checklist and know that unchecking the switch turns OAuth off, while the issuer origin stays trusted by the legacy SSO login until I clear the issuer</span>
+        <span class="text-sm">I have read the activation checklist and know that unchecking the switch turns OAuth off, while the issuer origin stays trusted by the legacy SSO login until I clear the issuer</span>
       </label>
       <p :if={@oauth_errors[:ack]} id="oauth-ack-error" role="alert" class="mt-1 text-error">
         {@oauth_errors[:ack]}
       </p>
-      <p id="oauth-ack-help" class="label-text-alt mt-1 text-base-content/70">
+      <p id="oauth-ack-help" class="text-xs mt-1 text-base-content/70">
         Required when you switch OAuth on, or set or change the issuer (also while OAuth is off).
       </p>
     </div>
@@ -306,8 +306,8 @@
     <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
     <input type="hidden" name="_click_proof" value="" data-click-proof />
 
-    <div class="form-control mt-2">
-      <label for="session-lifetime-input" class="label-text">Session lifetime in seconds</label>
+    <div class="flex flex-col mt-2">
+      <label for="session-lifetime-input" class="text-sm">Session lifetime in seconds</label>
       <input
         type="text"
         id="session-lifetime-input"
@@ -319,12 +319,12 @@
         aria-describedby={if @lifetime_error, do: "session-lifetime-error session-lifetime-help", else: "session-lifetime-help"}
         autofocus={@lifetime_error != nil}
         aria-invalid={if @lifetime_error, do: "true"}
-        class="input input-bordered w-full max-w-xs"
+        class="input w-full max-w-xs"
       />
       <p :if={@lifetime_error} id="session-lifetime-error" role="alert" class="mt-1 text-error">
         {@lifetime_error}
       </p>
-      <div id="session-lifetime-help" class="label-text-alt mt-1 text-base-content/70 break-words">
+      <div id="session-lifetime-help" class="text-xs mt-1 text-base-content/70 break-words">
         <p>
           Whole seconds, from {@lifetime_bounds.min} ({@lifetime_bounds.min_text}) to {@lifetime_bounds.max} ({@lifetime_bounds.max_text}). Without a saved value
           the environment value <code>NEBU_MATRIX_SESSION_TTL_SECONDS</code> applies, else 8 hours.

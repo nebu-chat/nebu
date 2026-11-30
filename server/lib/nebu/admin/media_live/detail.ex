@@ -367,7 +367,7 @@ defmodule Nebu.Admin.MediaLive.Detail do
       </h2>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div class="p-4 rounded border border-base-300">
+        <div class="p-4 rounded-sm border border-base-300">
           <p class="text-caption uppercase text-text-secondary">Aktiv (freigegeben)</p>
           <p class="text-xl font-semibold">
             {humanize_bytes(elem(@storage_totals.active, 0))}
@@ -376,7 +376,7 @@ defmodule Nebu.Admin.MediaLive.Detail do
             {elem(@storage_totals.active, 1)} Dateien
           </p>
         </div>
-        <div class="p-4 rounded border border-base-300">
+        <div class="p-4 rounded-sm border border-base-300">
           <p class="text-caption uppercase text-text-secondary">
             Ausstehend endgültige Löschung
           </p>

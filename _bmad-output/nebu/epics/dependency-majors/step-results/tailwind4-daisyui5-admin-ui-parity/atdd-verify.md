@@ -1,0 +1,2 @@
+# atdd-verify — tailwind4-daisyui5-admin-ui-parity: 4 scenarios, 4 ExUnit tests (0 placeholders), 1 feature files; rc=2 tests=None failures=None log=/Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat-majors/.claude/test-logs/atdd-verify.log
+MAJOR | run | no ExUnit summary — test run failed before executing tests | see /Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat-majors/.claude/test-logs/atdd-verify.log

@@ -117,44 +117,44 @@ defmodule Nebu.Admin.LogsLive.WarRoomPanel do
       phx-submit="start_war_room"
       class="flex flex-col gap-2 max-w-md"
     >
-      <label class="form-control">
-        <span class="label-text">Reason</span>
+      <label class="flex flex-col">
+        <span class="text-sm">Reason</span>
         <input
           type="text"
           name="reason"
           required
           placeholder="e.g. sync bug investigation"
-          class="input input-bordered input-sm"
+          class="input input-sm"
         />
       </label>
 
-      <label class="form-control">
-        <span class="label-text">Scope</span>
-        <select name="scope" data-testid="war-room-scope-select" class="select select-bordered select-sm">
+      <label class="flex flex-col">
+        <span class="text-sm">Scope</span>
+        <select name="scope" data-testid="war-room-scope-select" class="select select-sm">
           <option value="">-- select scope --</option>
           <option value="all">all endpoints</option>
           <option value="/_matrix/client/v3/sync">/_matrix/client/v3/sync</option>
         </select>
       </label>
 
-      <label class="form-control">
-        <span class="label-text">user_id (optional)</span>
-        <input type="text" name="user_id" placeholder="@alice:localhost" class="input input-bordered input-sm" />
+      <label class="flex flex-col">
+        <span class="text-sm">user_id (optional)</span>
+        <input type="text" name="user_id" placeholder="@alice:localhost" class="input input-sm" />
       </label>
 
-      <label class="form-control">
-        <span class="label-text">device_id (optional)</span>
-        <input type="text" name="device_id" placeholder="GHTYAJSQZD" class="input input-bordered input-sm" />
+      <label class="flex flex-col">
+        <span class="text-sm">device_id (optional)</span>
+        <input type="text" name="device_id" placeholder="GHTYAJSQZD" class="input input-sm" />
       </label>
 
-      <label class="form-control">
-        <span class="label-text">max_entries</span>
-        <input type="number" name="max_entries" value="100" min="10" max="10000" class="input input-bordered input-sm" />
+      <label class="flex flex-col">
+        <span class="text-sm">max_entries</span>
+        <input type="number" name="max_entries" value="100" min="10" max="10000" class="input input-sm" />
       </label>
 
-      <label class="form-control">
-        <span class="label-text">max_duration_s</span>
-        <input type="number" name="max_duration_s" value="300" min="10" max="3600" class="input input-bordered input-sm" />
+      <label class="flex flex-col">
+        <span class="text-sm">max_duration_s</span>
+        <input type="number" name="max_duration_s" value="300" min="10" max="3600" class="input input-sm" />
       </label>
 
       <div

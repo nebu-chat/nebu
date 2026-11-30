@@ -11,13 +11,13 @@
   <form id="create-space-form" method="post" action="/admin/spaces" class="mb-6 max-w-sm" data-form="create-space">
     <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
     <input type="hidden" name="_click_proof" value="" data-click-proof />
-    <label class="form-control w-full mb-3">
-      <span class="label-text">Space name</span>
+    <label class="flex flex-col w-full mb-3">
+      <span class="text-sm">Space name</span>
       <input
         type="text"
         name="name"
         placeholder="Engineering"
-        class="input input-bordered w-full"
+        class="input w-full"
         aria-label="Space name"
       />
     </label>

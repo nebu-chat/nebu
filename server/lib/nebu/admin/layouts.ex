@@ -223,7 +223,7 @@ defmodule Nebu.Admin.Layouts do
             <a
               href="/admin/logout"
               data-navkey="logout"
-              class="flex items-center gap-2 px-3 py-3 rounded text-sm w-full font-medium text-base-content hover:bg-base-300 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200"
+              class="flex items-center gap-2 px-3 py-3 rounded-sm text-sm w-full font-medium text-base-content hover:bg-base-300 focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200"
             >
               Logout
             </a>
@@ -342,8 +342,8 @@ defmodule Nebu.Admin.Layouts do
         data-navkey={@key}
         aria-current={if @key == @active, do: "page"}
         class={[
-          "flex items-center gap-2 px-3 py-3 rounded text-sm",
-          "focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
+          "flex items-center gap-2 px-3 py-3 rounded-sm text-sm",
+          "focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
           if(@key == @active,
             do: "bg-primary text-primary-content font-semibold",
             else: "font-medium text-base-content hover:bg-base-300"
@@ -375,8 +375,8 @@ defmodule Nebu.Admin.Layouts do
         aria-expanded={to_string(@expanded)}
         aria-controls={"nav-#{@key}-children"}
         class={[
-          "flex items-center gap-2 px-3 py-3 rounded text-sm w-full text-left",
-          "focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
+          "flex items-center gap-2 px-3 py-3 rounded-sm text-sm w-full text-left",
+          "focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
           @parent_highlight
         ]}
       >
@@ -402,8 +402,8 @@ defmodule Nebu.Admin.Layouts do
             data-navkey={child.key}
             aria-current={if child.key == @active, do: "page"}
             class={[
-              "flex items-center gap-2 px-3 py-2 rounded text-sm",
-              "focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
+              "flex items-center gap-2 px-3 py-2 rounded-sm text-sm",
+              "focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-base-200",
               if(child.key == @active,
                 do: "bg-primary text-primary-content font-semibold",
                 else: "font-medium text-base-content hover:bg-base-300"

@@ -126,7 +126,7 @@ When(
 
 Then(
   'a device row for {string} is shown with its device id and last-seen metadata',
-  async ({ page }: { page: Page }) => {
+  async ({ page }: { page: Page }, _user: string) => {
     // Scope to THE device this scenario created — deterministic in the full suite.
     const row = targetDeviceRow(page);
     await expect(row).toBeVisible({ timeout: 15_000 });

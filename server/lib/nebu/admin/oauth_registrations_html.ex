@@ -303,7 +303,7 @@ defmodule Nebu.Admin.OAuthRegistrationsHTML do
           value={@form.host}
           maxlength="253"
           autocomplete="off"
-          class={["input input-bordered input-sm w-full max-w-md", bulk_invalid?(@error, :host) && "input-error"]}
+          class={["input input-sm w-full max-w-md", bulk_invalid?(@error, :host) && "input-error"]}
           aria-describedby={described_by("bulk-host-help", @error, :host)}
           aria-invalid={bulk_invalid?(@error, :host) && "true"}
         />
@@ -313,10 +313,10 @@ defmodule Nebu.Admin.OAuthRegistrationsHTML do
       </div>
       <fieldset
         id="bulk-match"
-        class="mb-3 border border-base-300 rounded p-3"
+        class="mb-3 border border-base-300 rounded-sm p-3"
         aria-describedby={bulk_match_error?(@error) && "bulk-error"}
       >
-        <legend class="label-text font-semibold px-1">Match</legend>
+        <legend class="text-sm font-semibold px-1">Match</legend>
         <div class="flex flex-col gap-1">
           <div class="flex items-center gap-2">
             <input type="radio" id="bulk-match-domain" name="match" value="domain" checked={@form.match != "exact"} class="radio radio-sm" />
@@ -337,7 +337,7 @@ defmodule Nebu.Admin.OAuthRegistrationsHTML do
           value={@form.older_than_days}
           min="1"
           max="3650"
-          class={["input input-bordered input-sm w-32", bulk_invalid?(@error, :days) && "input-error"]}
+          class={["input input-sm w-32", bulk_invalid?(@error, :days) && "input-error"]}
           aria-describedby={described_by("bulk-days-help", @error, :days)}
           aria-invalid={bulk_invalid?(@error, :days) && "true"}
         />

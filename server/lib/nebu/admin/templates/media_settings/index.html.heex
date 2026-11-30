@@ -65,32 +65,32 @@
   <h2 class="text-heading font-semibold mb-2">Upload &amp; scan limits</h2>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="max_upload_size_bytes" class="form-control">
-      <span class="label-text">Max upload size (bytes)</span>
+    <label for="max_upload_size_bytes" class="flex flex-col">
+      <span class="text-sm">Max upload size (bytes)</span>
       <input
         type="number"
         id="max_upload_size_bytes"
         name="max_upload_size_bytes"
         value={@state["max_upload_size_bytes"]}
         min="1"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Requests larger than this are rejected with 413 (Story 2b).
       </span>
     </label>
 
-    <label for="max_file_size_bytes" class="form-control">
-      <span class="label-text">Max file size for AV scanning (bytes)</span>
+    <label for="max_file_size_bytes" class="flex flex-col">
+      <span class="text-sm">Max file size for AV scanning (bytes)</span>
       <input
         type="number"
         id="max_file_size_bytes"
         name="max_file_size_bytes"
         value={@state["max_file_size_bytes"]}
         min="1"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Files above this size are never scanned by ClamAV (Story 3).
       </span>
     </label>
@@ -99,32 +99,32 @@
   <h2 class="text-heading font-semibold mb-2">Pending uploads</h2>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="max_pending_per_user" class="form-control">
-      <span class="label-text">Max pending uploads per user</span>
+    <label for="max_pending_per_user" class="flex flex-col">
+      <span class="text-sm">Max pending uploads per user</span>
       <input
         type="number"
         id="max_pending_per_user"
         name="max_pending_per_user"
         value={@state["max_pending_per_user"]}
         min="1"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         A user exceeding this limit receives 429 (default 20).
       </span>
     </label>
 
-    <label for="max_stall_ms" class="form-control">
-      <span class="label-text">Max stall timeout (ms)</span>
+    <label for="max_stall_ms" class="flex flex-col">
+      <span class="text-sm">Max stall timeout (ms)</span>
       <input
         type="number"
         id="max_stall_ms"
         name="max_stall_ms"
         value={@state["max_stall_ms"]}
         min="1"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         An upload that stalls longer than this is abandoned (default 20000).
       </span>
     </label>
@@ -133,50 +133,50 @@
   <h2 class="text-heading font-semibold mb-2">Retention windows</h2>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="deleted_days" class="form-control">
-      <span class="label-text">Deleted media retention (days)</span>
+    <label for="deleted_days" class="flex flex-col">
+      <span class="text-sm">Deleted media retention (days)</span>
       <input
         type="number"
         id="deleted_days"
         name="deleted_days"
         value={@state["deleted_days"]}
         min="0"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Deleted media is removed for good once it is this many days old (checked once a day, default 30). 0 = removed at the next daily run; this cannot be undone.
       </span>
     </label>
 
-    <label for="infected_days" class="form-control">
-      <span class="label-text">Infected media retention (days)</span>
+    <label for="infected_days" class="flex flex-col">
+      <span class="text-sm">Infected media retention (days)</span>
       <input
         type="number"
         id="infected_days"
         name="infected_days"
         value={@state["infected_days"]}
         min="0"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Infected media is removed for good once it is this many days old (checked once a day, default 7). 0 = removed at the next daily run; this cannot be undone.
       </span>
     </label>
 
-    <label for="orphaned_hours" class="form-control">
-      <span class="label-text">Orphaned upload retention (hours)</span>
+    <label for="orphaned_hours" class="flex flex-col">
+      <span class="text-sm">Orphaned upload retention (hours)</span>
       <input
         type="number"
         id="orphaned_hours"
         name="orphaned_hours"
         value={@state["orphaned_hours"]}
         min="0"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
     </label>
 
-    <label for="released_delete_after_days" class="form-control">
-      <span class="label-text">Auto-delete released media after (days)</span>
+    <label for="released_delete_after_days" class="flex flex-col">
+      <span class="text-sm">Auto-delete released media after (days)</span>
       <input
         type="number"
         id="released_delete_after_days"
@@ -184,9 +184,9 @@
         value={@state["released_delete_after_days"]}
         min="0"
         placeholder="Leave blank to never auto-delete"
-        class="input input-bordered input-sm"
+        class="input input-sm"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Leave blank to disable automatic deletion of released media (Story 8d).
       </span>
     </label>
@@ -195,17 +195,17 @@
   <h2 class="text-heading font-semibold mb-2">Notifications</h2>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="webhook_url" class="form-control w-full max-w-md">
-      <span class="label-text">Admin notification webhook URL</span>
+    <label for="webhook_url" class="flex flex-col w-full max-w-md">
+      <span class="text-sm">Admin notification webhook URL</span>
       <input
         type="text"
         id="webhook_url"
         name="webhook_url"
         value={@state["webhook_url"]}
         placeholder="https://example.org/media-hook"
-        class="input input-bordered"
+        class="input"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         Must be HTTPS; private, loopback, and link-local addresses are blocked. Leave blank to
         disable (Story 7).
       </span>
@@ -280,8 +280,8 @@
   </div>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="endpoint" class="form-control">
-      <span class="label-text">Endpoint (host:port)</span>
+    <label for="endpoint" class="flex flex-col">
+      <span class="text-sm">Endpoint (host:port)</span>
       <input
         type="text"
         id="endpoint"
@@ -290,93 +290,93 @@
         aria-invalid={@storage_save_error && "endpoint" in elem(@storage_save_error, 1) && "true"}
         aria-describedby={@storage_save_error && "endpoint" in elem(@storage_save_error, 1) && "media-storage-error"}
         placeholder="minio:9000"
-        class="input input-bordered"
+        class="input"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         A bare hostname[:port] — no http:// or https:// prefix.
       </span>
     </label>
 
-    <label for="bucket" class="form-control">
-      <span class="label-text">Bucket</span>
+    <label for="bucket" class="flex flex-col">
+      <span class="text-sm">Bucket</span>
       <input
         type="text"
         id="bucket"
         name="bucket"
         value={@storage_config.bucket}
-        class="input input-bordered"
+        class="input"
       />
     </label>
 
-    <label for="iam_endpoint" class="form-control">
-      <span class="label-text">IAM endpoint (optional)</span>
+    <label for="iam_endpoint" class="flex flex-col">
+      <span class="text-sm">IAM endpoint (optional)</span>
       <input
         type="text"
         id="iam_endpoint"
         name="iam_endpoint"
         value={@storage_config.iam_endpoint}
         placeholder="https://7mf5k.upcloudobjects.com:4443/iam"
-        class="input input-bordered"
+        class="input"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         A full URL (scheme + host + port + path) — unlike Endpoint above, not a bare host:port.
         Leave blank to clear an override and follow the environment value.
       </span>
     </label>
 
-    <label for="sts_endpoint" class="form-control">
-      <span class="label-text">STS endpoint (optional)</span>
+    <label for="sts_endpoint" class="flex flex-col">
+      <span class="text-sm">STS endpoint (optional)</span>
       <input
         type="text"
         id="sts_endpoint"
         name="sts_endpoint"
         value={@storage_config.sts_endpoint}
         placeholder="https://7mf5k.upcloudobjects.com:4443/sts"
-        class="input input-bordered"
+        class="input"
       />
-      <span class="label-text-alt mt-1 text-base-content/70">
+      <span class="text-xs mt-1 text-base-content/70">
         A full URL (scheme + host + port + path) — unlike Endpoint above, not a bare host:port.
         Leave blank to clear an override and follow the environment value.
       </span>
     </label>
 
-    <label for="region" class="form-control">
-      <span class="label-text">Region</span>
+    <label for="region" class="flex flex-col">
+      <span class="text-sm">Region</span>
       <input
         type="text"
         id="region"
         name="region"
         value={@storage_config.region}
-        class="input input-bordered"
+        class="input"
       />
     </label>
 
-    <label for="use_ssl" class="flex items-center gap-2 form-control">
+    <label for="use_ssl" class="flex flex-col items-center gap-2">
       <input type="checkbox" id="use_ssl" name="use_ssl" value="true" checked={@storage_config.use_ssl} />
-      <span class="label-text">Use SSL (HTTPS)</span>
+      <span class="text-sm">Use SSL (HTTPS)</span>
     </label>
   </div>
 
   <div class="flex flex-wrap gap-4 mb-4">
-    <label for="s3_key_prefix_template" class="form-control">
-      <span class="label-text">Object key prefix template</span>
+    <label for="s3_key_prefix_template" class="flex flex-col">
+      <span class="text-sm">Object key prefix template</span>
       <input
         type="text"
         id="s3_key_prefix_template"
         name="s3_key_prefix_template"
         value={@storage_config.s3_key_prefix_template}
-        class="input input-bordered"
+        class="input"
       />
     </label>
 
-    <label for="archive_bucket" class="form-control">
-      <span class="label-text">Archive bucket (optional)</span>
+    <label for="archive_bucket" class="flex flex-col">
+      <span class="text-sm">Archive bucket (optional)</span>
       <input
         type="text"
         id="archive_bucket"
         name="archive_bucket"
         value={@storage_config.archive_bucket}
-        class="input input-bordered"
+        class="input"
       />
     </label>
   </div>

@@ -4,7 +4,7 @@
 # Builds the LiveView admin stylesheet from server/assets/ into priv/static/assets/app.css.
 # Runs in a Node stage so the runtime/builder images stay Node-free. Scans lib/ for the
 # Tailwind class usage in the LiveView (~H) templates. See `make assets` for local rebuilds.
-FROM node:20-alpine AS assets
+FROM node:26-alpine AS assets
 WORKDIR /app
 COPY assets assets
 COPY lib lib

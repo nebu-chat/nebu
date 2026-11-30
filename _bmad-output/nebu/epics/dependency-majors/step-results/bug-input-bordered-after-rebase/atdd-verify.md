@@ -1,0 +1,7 @@
+# atdd-verify — bug-input-bordered-after-rebase: 1 scenarios, 5 ExUnit tests (0 placeholders), 0 feature files; rc=2 tests=None failures=None log=/Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat-majors/.claude/test-logs/atdd-verify.log
+MINOR | server/test/nebu/admin/tailwind4_daisyui5_admin_ui_parity_test.exs:110 | tag ac: "admin-form-controls-render-with-the-same-bordered-style" matches no scenario of the story | rename the tag or add the scenario
+MINOR | server/test/nebu/admin/tailwind4_daisyui5_admin_ui_parity_test.exs:173 | tag ac: "form-labels-stay-associated-with-their-controls" matches no scenario of the story | rename the tag or add the scenario
+MINOR | server/test/nebu/admin/tailwind4_daisyui5_admin_ui_parity_test.exs:222 | tag ac: "no-admin-ui-page-uses-a-daisyui-4-only-class-after-the-rebase-onto-main" matches no scenario of the story | rename the tag or add the scenario
+MINOR | server/test/nebu/admin/tailwind4_daisyui5_admin_ui_parity_test.exs:289 | tag ac: "theme-colours-keep-wcag-aa-contrast" matches no scenario of the story | rename the tag or add the scenario
+MINOR | server/test/nebu/admin/tailwind4_daisyui5_admin_ui_parity_test.exs:333 | tag ac: "unauthorized-access-to-the-admin-ui-is-still-rejected" matches no scenario of the story | rename the tag or add the scenario
+MAJOR | run | no ExUnit summary — test run failed before executing tests | see /Users/philippbeyerlein/dev/01_gitlab/1200_philippb/open-chat-majors/.claude/test-logs/atdd-verify.log
