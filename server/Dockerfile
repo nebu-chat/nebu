@@ -53,8 +53,8 @@ RUN set -eu; mkdir -p /libs; \
 # https://container.gov.de/images/ — zendis/base is distroless, runs as 53111:53111 and is signed (cosign) with
 # SBOM, VEX, provenance and SARIF attestations. The STANDARD variant (no "-minimal") is used on purpose: it ships a
 # static /bin/busybox with `sh`, which the release start script and the ENTRYPOINT below need. Pinned by digest.
-# Verify: cosign verify registry.opencode.de/oci-community/images/zendis/base:1.0.0 --key cosign.pub --insecure-ignore-tlog=true
-FROM registry.opencode.de/oci-community/images/zendis/base:1.0.0@sha256:e0c1af6b1b67973c715212fc45d69406b3c89a6f53d8aa9d4e73391796b69812 AS runtime
+# Verify: cosign verify registry.opencode.de/oci-community/images/zendis/base:1.0.1 --key cosign.pub --insecure-ignore-tlog=true
+FROM registry.opencode.de/oci-community/images/zendis/base:1.0.1@sha256:5a861d473636546e10c307a6b37e1edb72fe1b28a49c094285d4e6021dbd38df AS runtime
 USER 0:0
 # The release script (bin/nebu) uses dirname/basename/sed/... — expose every busybox applet as a symlink.
 RUN ["/bin/busybox", "--install", "-s", "/usr/bin"]
