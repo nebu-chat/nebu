@@ -2,7 +2,8 @@
 
 ## Status
 
-**Proposed (DRAFT)** — 2026-07-02
+**Accepted** — implemented in migration `000022_media_state_machine_foundation` (trigger
+`media_state_transitions_no_mutate` + RLS/REVOKE secondary layer). Originally proposed 2026-07-02.
 
 Born from **R-006** (test-design `media-security-admin-control`, Score 6). Governs Story 1a
 (migration) and Story 1b (`Nebu.Media.StateMachine`) of the `media-security-admin-control` epic.
