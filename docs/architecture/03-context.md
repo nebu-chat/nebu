@@ -34,7 +34,7 @@ at the protocol level.
   │  Azure AD        │          │  └───────┬────────────────────┬───────┘ │
                                 │          │ PostgreSQL protocol  │ S3      │
   ┌──────────────────┐          │  ┌───────▼──────────┐  ┌────────▼──────┐ │
-  │  Admin / Ops     │◄────────►│  │  PostgreSQL 16+  │  │  MinIO / S3   │ │
+  │  Admin / Ops     │◄────────►│  │  PostgreSQL 16+  │  │  S3 / RustFS  │ │
   │  Browser UI      │  HTTPS   │  │  event log ·     │  │  media blobs  │ │
   │  Prometheus      │  HTTP    │  │  oauth_* state · │  │  (encrypted)  │ │
   │                  │          │  │  audit · schema  │  │  (encrypted)  │ │
@@ -61,7 +61,7 @@ no inter-process boundary. The domain namespaces (`Nebu.Matrix`, `Nebu.Media`, `
 |---|---|---|
 | HTTP layer (`Nebu.Web`/`Nebu.Matrix.Http*`) → domain (`Nebu.Matrix`/`Nebu.Media`/`Nebu.Admin`) | In-process function calls (one BEAM node) | Synchronous; no network hop |
 | Elixir app → PostgreSQL | PostgreSQL wire protocol (TLS) via `Nebu.Repo` (Ecto pool) | Read/Write for all business logic, sessions, media keys, migrations |
-| `Nebu.Media` → MinIO / S3 | S3 API (ExAws/Finch, TLS) | Media blob storage (encrypted at rest) |
+| `Nebu.Media` → S3-compatible object store (RustFS in the local and CI stack) | S3 API (ExAws/Finch, TLS) | Media blob storage (encrypted at rest) |
 
 > **Historical note (ADR-005 → ADR-021):** ADR-005 originally defined a gRPC streaming boundary
 > between a stateless Go gateway and the Elixir server. The Go layer was removed (ADR-021,

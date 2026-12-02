@@ -41,13 +41,13 @@ without copyleft restrictions.
           └───────────────────┬──────────────────────┘
                               │ PostgreSQL protocol / S3
           ┌───────────────────▼──────────────────────┐
-          │  PostgreSQL 16+      ·   MinIO / S3       │
+          │  PostgreSQL 16+      ·   S3 / RustFS      │
           │  event log · signatures · audit · FTS    │
           └──────────────────────────────────────────┘
 ```
 
 **Two core runtime components:** one Elixir/OTP release (`:nebu` — Matrix C-S API, media, Admin UI,
-all in-process; ADR-019/021) and PostgreSQL (plus MinIO/S3 for media blobs and an OIDC provider).
+all in-process; ADR-019/021) and PostgreSQL (plus an S3-compatible object store for media blobs, RustFS in the local and CI stack, and an OIDC provider).
 No Go layer, no gRPC, no Redis, no NATS, no Kafka.
 
 ## Functional Requirements Overview

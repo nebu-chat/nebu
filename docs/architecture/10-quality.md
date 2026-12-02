@@ -39,7 +39,7 @@ Quality
 │   ├── NFR-C1: GDPR Right-to-be-forgotten via cryptographic key deletion
 │   ├── NFR-C2: Audit log retention configurable (default: 7 years)
 │   ├── NFR-C3: All runtime data (events, users, audit log) in operator-controlled PostgreSQL (on-premise capable)
-│   ├── NFR-C4: Media binary data in S3-compatible object store (MinIO) as static file repository; credentials
+│   ├── NFR-C4: Media binary data in S3-compatible object store (RustFS in the local and CI stack) as static file repository; credentials
 │   │           field-encrypted, never plaintext-logged; storage-key schema immutable (ADR); PostgreSQL holds
 │   │           metadata (state, hash, uploader, timestamps) + compliance records (hard-deleted rows retain
 │   │           hash/timestamps, storage_key/uploader nulled)
